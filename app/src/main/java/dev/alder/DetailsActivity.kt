@@ -1727,8 +1727,21 @@ class DetailsActivity : Screen() {
     }
 
     // Back from the player: progress, the resume point and My List may have changed.
+    override fun onStop() {
+        super.onStop()
+        if (::heroArt.isInitialized) {
+            heroArt.setImageDrawable(null)
+            heroArt.tag = null
+            clearFrost()
+        }
+    }
+
     override fun onRestart() {
         super.onRestart()
+        val bg = meta?.background ?: initialArt ?: meta?.poster ?: poster
+        if (::heroArt.isInitialized && heroArt.drawable == null && !bg.isNullOrBlank()) {
+            Images.load(bg, heroArt, resources.displayMetrics.widthPixels, urgent = true) { refrost() }
+        }
         background({ runCatching { Stremio.library(key, listOf(libraryId)).firstOrNull() }.getOrNull()
             ?: Stremio.savedLibrary(key)?.firstOrNull { it.optString("_id") == libraryId } }) { result ->
             item = result.getOrNull() ?: item
@@ -1751,6 +1764,9 @@ class DetailsActivity : Screen() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN) {
+            if (event.keyCode == KeyEvent.KEYCODE_MENU && currentFocus?.performLongClick() == true) {
+                return true
+            }
             if (event.keyCode == KeyEvent.KEYCODE_BACK && resolvingStreams != null) {
                 cancelStreamResolution()
                 return true

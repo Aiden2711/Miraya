@@ -453,6 +453,10 @@ class PlayerActivity : Screen() {
     private var offeringLower = false
     private val stalls = ArrayDeque<Long>()
     private var seekedAt = 0L
+    private var mediaSession: android.media.session.MediaSession? = null
+    private var audioFocusRequest: android.media.AudioFocusRequest? = null
+    private var pausedByFocusLoss = false
+    private var matchedFps = 0f
     private val loadingTask = object : Runnable {
         override fun run() {
             if (loading.visibility != View.VISIBLE || player.playbackState != Player.STATE_BUFFERING) return
@@ -508,6 +512,7 @@ class PlayerActivity : Screen() {
             setParameters(buildUponParameters().setAllowInvalidateSelectionsOnRendererCapabilitiesChange(true))
         }
         player = ExoPlayer.Builder(this, renderers).setLoadControl(load).setTrackSelector(selector).build()
+        setupMediaSession()
         player.setPlaybackSpeed(speed)
         player.addAnalyticsListener(object : AnalyticsListener {
             override fun onAudioTrackInitialized(eventTime: AnalyticsListener.EventTime, audioTrackConfig: AudioSink.AudioTrackConfig) {
@@ -691,15 +696,24 @@ class PlayerActivity : Screen() {
                 }
                 // A seek buffers too; only stalls in plain playback count.
                 if (state == Player.STATE_BUFFERING && started && player.playWhenReady && System.currentTimeMillis() - seekedAt > 2_000) stalled()
+                updateMediaSessionState()
             }
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 playPause.foreground = centred(if (playWhenReady) R.drawable.ic_pause else R.drawable.ic_play, 25, BASE)
                 buttonLabels[playPause]?.text = getString(if (playWhenReady) R.string.player_pause else R.string.action_play)
                 pausedShade.visibility = if (playWhenReady) View.GONE else View.VISIBLE
-                if (playWhenReady) { if (shown) showControls(null) }
-                else if (options.visibility != View.VISIBLE && upNextPanel.visibility != View.VISIBLE &&
+                if (playWhenReady) {
+                    pausedByFocusLoss = false
+                    requestAudioFocus()
+                    if (shown) showControls(null)
+                } else if (options.visibility != View.VISIBLE && upNextPanel.visibility != View.VISIBLE &&
                     stallPanel.visibility != View.VISIBLE && stillPanel.visibility != View.VISIBLE) showControls(playPause)
+                updateMediaSessionState()
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                updateMediaSessionState()
             }
 
             override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
@@ -713,6 +727,7 @@ class PlayerActivity : Screen() {
 
             override fun onTracksChanged(tracks: Tracks) {
                 updateSpeedAvailability()
+                player.videoFormat?.frameRate?.takeIf { it > 0f && it != matchedFps }?.let(::matchFrameRate)
                 trackStatus.text = trackStatus(tracks)
                 refreshBadges(tracks)
                 if (selectAddonSub) tracks.groups.firstOrNull(::isAddonSub)?.let { g ->
@@ -1266,6 +1281,7 @@ class PlayerActivity : Screen() {
         audioChosenByViewer = false
         subsPicked = false
         failedAudio.clear()
+        matchedFps = 0f
     }
 
     /** This source failed: the next one from the same second or, with none left, the list to choose from. */
@@ -1734,6 +1750,7 @@ class PlayerActivity : Screen() {
      */
     private fun matchFrameRate(fps: Float) {
         if (fps <= 0f || !Settings.matchFrameRate(this)) return
+        matchedFps = fps
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             (view.videoSurfaceView as? android.view.SurfaceView)?.holder?.surface
                 ?.takeIf { it.isValid }
@@ -1743,9 +1760,106 @@ class PlayerActivity : Screen() {
         val now = display.mode
         val sameSize = display.supportedModes
             .filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }
-        val targetHz = pickBestRefreshRate(sameSize.map { it.refreshRate }, now.refreshRate, fps) ?: return
+        val targetHz = pickBestRefreshRate(sameSize.map { it.refreshRate }, now.refreshRate, fps)
+        android.util.Log.i("Alder", "matchFrameRate: fps=$fps active=${now.modeId}(${now.physicalWidth}x${now.physicalHeight}@${now.refreshRate}) target=$targetHz")
+        targetHz ?: return
         val best = sameSize.firstOrNull { it.refreshRate == targetHz } ?: return
         window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
+    }
+
+    private fun setupMediaSession() {
+        val session = android.media.session.MediaSession(this, "MirtoPlayer")
+        session.setCallback(object : android.media.session.MediaSession.Callback() {
+            override fun onPlay() { if (::player.isInitialized) player.play() }
+            override fun onPause() { if (::player.isInitialized) player.pause() }
+            override fun onFastForward() { if (::player.isInitialized && started) { showControls(bar); scrub(SKIP) } }
+            override fun onRewind() { if (::player.isInitialized && started) { showControls(bar); scrub(-SKIP) } }
+            override fun onSeekTo(pos: Long) { if (::player.isInitialized && started && canSeek()) player.seekTo(pos) }
+            override fun onStop() { finish() }
+        })
+        val title = intent.getStringExtra("name").orEmpty()
+        if (title.isNotBlank()) {
+            session.setMetadata(
+                android.media.MediaMetadata.Builder()
+                    .putString(android.media.MediaMetadata.METADATA_KEY_TITLE, title)
+                    .build()
+            )
+        }
+        session.isActive = true
+        mediaSession = session
+        updateMediaSessionState()
+    }
+
+    private fun updateMediaSessionState() {
+        val session = mediaSession ?: return
+        if (!::player.isInitialized) return
+        val state = when (player.playbackState) {
+            Player.STATE_BUFFERING -> android.media.session.PlaybackState.STATE_BUFFERING
+            Player.STATE_READY -> if (player.isPlaying) android.media.session.PlaybackState.STATE_PLAYING
+                else android.media.session.PlaybackState.STATE_PAUSED
+            else -> android.media.session.PlaybackState.STATE_STOPPED
+        }
+        val actions = android.media.session.PlaybackState.ACTION_PLAY or
+            android.media.session.PlaybackState.ACTION_PAUSE or
+            android.media.session.PlaybackState.ACTION_PLAY_PAUSE or
+            android.media.session.PlaybackState.ACTION_SEEK_TO or
+            android.media.session.PlaybackState.ACTION_FAST_FORWARD or
+            android.media.session.PlaybackState.ACTION_REWIND or
+            android.media.session.PlaybackState.ACTION_STOP
+        session.setPlaybackState(
+            android.media.session.PlaybackState.Builder()
+                .setActions(actions)
+                .setState(state, player.currentPosition.coerceAtLeast(0L), speed)
+                .build()
+        )
+    }
+
+    private fun requestAudioFocus() {
+        val manager = getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager ?: return
+        val listener = android.media.AudioManager.OnAudioFocusChangeListener { change ->
+            main.post {
+                if (isDestroyed || !::player.isInitialized) return@post
+                when (change) {
+                    android.media.AudioManager.AUDIOFOCUS_LOSS,
+                    android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                        if (player.playWhenReady) {
+                            pausedByFocusLoss = true
+                            player.pause()
+                        }
+                    }
+                    android.media.AudioManager.AUDIOFOCUS_GAIN -> {
+                        if (pausedByFocusLoss) {
+                            pausedByFocusLoss = false
+                            player.play()
+                        }
+                    }
+                }
+            }
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            val req = audioFocusRequest ?: android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(
+                    android.media.AudioAttributes.Builder()
+                        .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MOVIE)
+                        .build()
+                )
+                .setOnAudioFocusChangeListener(listener)
+                .build()
+                .also { audioFocusRequest = it }
+            manager.requestAudioFocus(req)
+        } else {
+            @Suppress("DEPRECATION")
+            manager.requestAudioFocus(listener, android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.AUDIOFOCUS_GAIN)
+        }
+    }
+
+    private fun abandonAudioFocus() {
+        val manager = getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager ?: return
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            audioFocusRequest?.let { manager.abandonAudioFocusRequest(it) }
+        }
+        audioFocusRequest = null
     }
 
     private fun commitPauseCheckpoint() {
@@ -1825,6 +1939,12 @@ class PlayerActivity : Screen() {
             KeyEvent.KEYCODE_MEDIA_PAUSE -> { if (down) player.pause(); return true }
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { if (down) { showControls(bar); scrub(SKIP) }; return true }
             KeyEvent.KEYCODE_MEDIA_REWIND -> { if (down) { showControls(bar); scrub(-SKIP) }; return true }
+            KeyEvent.KEYCODE_MENU -> {
+                if (down) {
+                    if (options.visibility == View.VISIBLE) closeOptions() else openOptions()
+                }
+                return true
+            }
         }
         if (options.visibility == View.VISIBLE) {
             if (event.keyCode != KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(event)
@@ -3591,6 +3711,10 @@ class PlayerActivity : Screen() {
         opened?.close()
         opened = null
         main.removeCallbacks(loadingTask)
+        abandonAudioFocus()
+        mediaSession?.isActive = false
+        mediaSession?.release()
+        mediaSession = null
         if (::status.isInitialized) player.release()
         super.onDestroy()
     }

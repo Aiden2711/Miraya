@@ -675,6 +675,7 @@ class MainActivity : Screen() {
             lastFeaturedHome = featured
             showPage(page)
         } else {
+            main.post { if (!isDestroyed) updateImages() }
             refreshLibrary?.invoke()
             refreshAddons?.invoke()
         }
@@ -727,8 +728,23 @@ class MainActivity : Screen() {
         main.removeCallbacks(advance)
     }
 
+    override fun onStop() {
+        super.onStop()
+        if (::art.isInitialized) {
+            art.setImageDrawable(null)
+            art.tag = null
+            artBack.setImageDrawable(null)
+            artBack.tag = null
+            clearFrost()
+        }
+        rows.forEach { r -> r.cards.forEach { it.unload() } }
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN) {
+            if (event.keyCode == KeyEvent.KEYCODE_MENU && currentFocus?.performLongClick() == true) {
+                return true
+            }
             restoreCatalogFocus = null
             if (event.keyCode == KeyEvent.KEYCODE_BACK && resolvingStreams != null) {
                 cancelStreamResolution()

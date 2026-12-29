@@ -42,8 +42,14 @@ object WatchNext {
 
     internal fun clearIfCurrent(context: Context, expectedGeneration: Long) = clearRows(context, expectedGeneration)
 
-    private fun clearRows(context: Context, expectedGeneration: Long?) = clearRows(expectedGeneration) {
-        if (android.os.Build.VERSION.SDK_INT >= 26) deleteRows(context.contentResolver)
+    internal fun isWatchNextSupported(manufacturer: String? = android.os.Build.MANUFACTURER): Boolean =
+        !manufacturer.equals("Amazon", ignoreCase = true)
+
+    private fun clearRows(context: Context, expectedGeneration: Long?) {
+        if (!isWatchNextSupported()) return
+        clearRows(expectedGeneration) {
+            if (android.os.Build.VERSION.SDK_INT >= 26) deleteRows(context.contentResolver)
+        }
     }
 
     internal fun clearRows(expectedGeneration: Long? = null, deleteExisting: () -> Unit) = synchronized(writeLock) {
@@ -60,7 +66,7 @@ object WatchNext {
         sync(context, authKey, items, locked, generation.get())
 
     fun sync(context: Context, authKey: String, items: List<JSONObject>, locked: Boolean, expectedGeneration: Long) = runCatching {
-        if (android.os.Build.VERSION.SDK_INT < 26) return@runCatching
+        if (!isWatchNextSupported() || android.os.Build.VERSION.SDK_INT < 26) return@runCatching
         val resolver = context.contentResolver
         syncRows(
             items = items,

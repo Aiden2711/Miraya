@@ -818,6 +818,13 @@ abstract class Screen : Activity() {
         updateWindowShade()
     }
 
+    /** Drops cached frost bitmaps when an Activity goes behind the player on 2 GB devices. */
+    protected fun clearFrost() {
+        frostSource = null
+        frostFor = null
+        frostBitmap = null
+    }
+
     /** The art blurred once per picture ([Images.frost]); the last one stays up while the next is made. */
     private fun frosted(d: Drawable?, keepPrevious: Boolean): Bitmap? {
         val src = (d as? BitmapDrawable)?.bitmap ?: return frostBitmap.takeIf { keepPrevious }
