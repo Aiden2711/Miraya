@@ -253,6 +253,8 @@
     <string name="frame_rate_hint">Le téléviseur adopte la fréquence du film pour que les panoramiques ne saccadent pas.</string>
     <string name="audio_output">Sortie audio</string>
     <string name="audio_output_hint">Auto envoie les formats compatibles à votre appareil audio. PCM décode le son dans Alder.</string>
+    <string name="decode_dts_hd">Décoder le DTS-HD en PCM</string>
+    <string name="decode_dts_hd_hint">Décode le DTS-HD et le DTS:X en PCM surround sans perte au lieu du passthrough. Corrige le DTS-HD muet sur Fire TV tout en gardant Dolby TrueHD Atmos.</string>
     <string name="ui_size">Taille du texte et des affiches</string>
     <string name="ui_size_hint">Agrandit le texte, les affiches et les boutons sur tous les écrans, pour un téléviseur loin de votre place.</string>
     <string name="ui_size_normal">Normale</string>

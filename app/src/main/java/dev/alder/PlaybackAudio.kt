@@ -104,8 +104,8 @@ internal fun isFireTvDevice(manufacturer: String? = android.os.Build.MANUFACTURE
  * Fire TV Stick 4K Max (2nd Gen) + ExoPlayer opens AUDIO_FORMAT_DTS_HD direct tracks silently on some eARC chains,
  * whereas Dolby TrueHD Atmos passes through cleanly. Decode DTS-HD / DTS:X via FFmpeg to lossless multi-channel PCM.
  */
-internal fun shouldDecodeToPcm(format: Format, fireTv: Boolean = isFireTvDevice()): Boolean {
-    if (!fireTv) return false
+internal fun shouldDecodeToPcm(format: Format, decodeDtsHd: Boolean = isFireTvDevice()): Boolean {
+    if (!decodeDtsHd) return false
     val enc = losslessEncoding(format)
     return enc == C.ENCODING_DTS_HD || enc == C.ENCODING_DTS_UHD_P2
 }
@@ -114,13 +114,14 @@ internal fun shouldDecodeToPcm(format: Format, fireTv: Boolean = isFireTvDevice(
 internal fun playbackAudioSink(
     context: Context,
     dialogue: DialogueAudioProcessor,
-    usePcm: () -> Boolean
+    usePcm: () -> Boolean,
+    decodeDtsHd: () -> Boolean = ::isFireTvDevice,
 ): AudioSink {
     val provider = object : ForwardingAudioOutputProvider(AudioTrackAudioOutputProvider.Builder(context).build()) {
         override fun getFormatSupport(config: AudioOutputProvider.FormatConfig): AudioOutputProvider.FormatSupport {
             if (config.format.sampleMimeType == MimeTypes.AUDIO_RAW) return super.getFormatSupport(config)
             if (usePcm()) return AudioOutputProvider.FormatSupport.UNSUPPORTED
-            if (shouldDecodeToPcm(config.format)) return AudioOutputProvider.FormatSupport.UNSUPPORTED
+            if (shouldDecodeToPcm(config.format, decodeDtsHd())) return AudioOutputProvider.FormatSupport.UNSUPPORTED
             val support = super.getFormatSupport(config)
             if (losslessEncoding(config.format) == null) return support
             if (support.supportLevel == AudioOutputProvider.FORMAT_UNSUPPORTED) return support
@@ -137,7 +138,7 @@ internal fun playbackAudioSink(
             if (usePcm() && config.format.sampleMimeType != MimeTypes.AUDIO_RAW) {
                 throw AudioOutputProvider.ConfigurationException("Passthrough is disabled for this source")
             }
-            if (shouldDecodeToPcm(config.format)) {
+            if (shouldDecodeToPcm(config.format, decodeDtsHd())) {
                 throw AudioOutputProvider.ConfigurationException("Decoding DTS-HD to lossless PCM on Fire TV")
             }
             val output = try {

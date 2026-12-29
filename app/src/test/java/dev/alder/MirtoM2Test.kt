@@ -17,16 +17,16 @@ class MirtoM2Test {
         val ac3 = audioFormat(MimeTypes.AUDIO_AC3)
         val dtsCore = audioFormat(MimeTypes.AUDIO_DTS)
 
-        assertTrue(shouldDecodeToPcm(dtsHd, fireTv = true))
-        assertTrue(shouldDecodeToPcm(dtsX, fireTv = true))
-        assertFalse(shouldDecodeToPcm(trueHd, fireTv = true))
-        assertFalse(shouldDecodeToPcm(eac3Joc, fireTv = true))
-        assertFalse(shouldDecodeToPcm(ac3, fireTv = true))
-        assertFalse(shouldDecodeToPcm(dtsCore, fireTv = true))
+        assertTrue(shouldDecodeToPcm(dtsHd, decodeDtsHd = true))
+        assertTrue(shouldDecodeToPcm(dtsX, decodeDtsHd = true))
+        assertFalse(shouldDecodeToPcm(trueHd, decodeDtsHd = true))
+        assertFalse(shouldDecodeToPcm(eac3Joc, decodeDtsHd = true))
+        assertFalse(shouldDecodeToPcm(ac3, decodeDtsHd = true))
+        assertFalse(shouldDecodeToPcm(dtsCore, decodeDtsHd = true))
 
-        assertFalse(shouldDecodeToPcm(dtsHd, fireTv = false))
-        assertFalse(shouldDecodeToPcm(dtsX, fireTv = false))
-        assertFalse(shouldDecodeToPcm(trueHd, fireTv = false))
+        assertFalse(shouldDecodeToPcm(dtsHd, decodeDtsHd = false))
+        assertFalse(shouldDecodeToPcm(dtsX, decodeDtsHd = false))
+        assertFalse(shouldDecodeToPcm(trueHd, decodeDtsHd = false))
     }
 
     @Test fun watchNextDisabledOnAmazonFireTv() {

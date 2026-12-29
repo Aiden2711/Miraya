@@ -253,6 +253,8 @@
     <string name="frame_rate_hint">A TV usa a taxa do filme para que os movimentos de câmera não tremam.</string>
     <string name="audio_output">Saída de áudio</string>
     <string name="audio_output_hint">Auto envia os formatos compatíveis para seu dispositivo de áudio. PCM decodifica o som no Alder.</string>
+    <string name="decode_dts_hd">Decodificar DTS-HD para PCM</string>
+    <string name="decode_dts_hd_hint">Decodifica DTS-HD e DTS:X para PCM surround sem perdas em vez de passthrough. Corrige DTS-HD sem som no Fire TV mantendo Dolby TrueHD Atmos.</string>
     <string name="ui_size">Tamanho do texto e dos pôsteres</string>
     <string name="ui_size_hint">Aumenta o texto, os pôsteres e os botões em todas as telas, para uma TV longe do seu lugar.</string>
     <string name="ui_size_normal">Normal</string>

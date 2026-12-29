@@ -252,6 +252,8 @@
     <string name="frame_rate_hint">टीवी फ़िल्म के रेट पर चला जाता है ताकि कैमरा घूमने पर झटके न लगें।</string>
     <string name="audio_output">ऑडियो आउटपुट</string>
     <string name="audio_output_hint">ऑटो समर्थित फ़ॉर्मैट आपके ऑडियो डिवाइस को भेजता है। PCM में Alder आवाज़ डिकोड करता है।</string>
+    <string name="decode_dts_hd">DTS-HD को PCM में डिकोड करें</string>
+    <string name="decode_dts_hd_hint">पासथ्रू के बजाय DTS-HD और DTS:X को लॉसलेस सराउंड PCM में डिकोड करता है। Fire TV पर शांत DTS-HD को ठीक करता है और Dolby TrueHD Atmos बनाए रखता है।</string>
     <string name="ui_size">टेक्स्ट और पोस्टर का आकार</string>
     <string name="ui_size_hint">हर स्क्रीन पर टेक्स्ट, पोस्टर और बटन बड़े करता है, जब टीवी आपकी सीट से दूर हो।</string>
     <string name="ui_size_normal">सामान्य</string>

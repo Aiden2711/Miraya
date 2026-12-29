@@ -482,9 +482,10 @@ class PlayerActivity : Screen() {
         decodeAudio = Settings.decodeAudio(this)
         speed = if (isTrailer || isLiveType(type)) 1f else Settings.titleChoice(this, metaId)?.speed?.takeIf { it in SPEEDS } ?: 1f // kept per title, like audio and subtitles
         dialogueProcessor.enabled = Settings.clearDialogue(this)
+        val decodeDtsHd = Settings.decodeDtsHd(this)
         val renderers = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
-                playbackAudioSink(context, dialogueProcessor) { decodeAudio || retryWithPcm || speed != 1f }
+                playbackAudioSink(context, dialogueProcessor, { decodeAudio || retryWithPcm || speed != 1f }, { decodeDtsHd })
 
             override fun buildTextRenderers(
                 context: Context,

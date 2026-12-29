@@ -255,6 +255,8 @@
     <string name="frame_rate_hint">The TV switches to the film\'s rate so pans don\'t judder.</string>
     <string name="audio_output">Audio output</string>
     <string name="audio_output_hint">Auto sends supported formats to your audio device. PCM decodes the sound in Alder.</string>
+    <string name="decode_dts_hd">Decode DTS-HD to PCM</string>
+    <string name="decode_dts_hd_hint">Decodes DTS-HD and DTS:X to lossless surround PCM instead of passthrough. Fixes silent DTS-HD on Fire TV while keeping Dolby TrueHD Atmos passthrough.</string>
     <string name="ui_size">Text and poster size</string>
     <string name="ui_size_hint">Makes text, posters and buttons bigger on every screen, for a TV far from your seat.</string>
     <string name="ui_size_normal">Normal</string>

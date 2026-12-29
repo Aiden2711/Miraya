@@ -257,6 +257,8 @@
     <string name="frame_rate_hint">يضبط التلفزيون معدل الإطارات ليتوافق مع الفيلم ويمنع التقطّع عند حركة الكاميرا.</string>
     <string name="audio_output">إخراج الصوت</string>
     <string name="audio_output_hint">يرسل الوضع التلقائي الصيغ المدعومة إلى جهاز الصوت. عند اختيار PCM، يفكّ Alder ترميز الصوت.</string>
+    <string name="decode_dts_hd">فك ترميز DTS-HD إلى PCM</string>
+    <string name="decode_dts_hd_hint">يفك ترميز DTS-HD وDTS:X إلى صوت PCM محيطي بدون فقدان بدلًا من التمرير المباشر. يصلح صمت DTS-HD على Fire TV مع إبقاء Dolby TrueHD Atmos.</string>
     <string name="ui_size">حجم النص والملصقات</string>
     <string name="ui_size_hint">يكبّر النص والملصقات والأزرار في كل شاشة لتسهيل رؤيتها من بعيد.</string>
     <string name="ui_size_normal">عادي</string>

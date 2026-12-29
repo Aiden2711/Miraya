@@ -136,6 +136,8 @@ object Settings {
     fun addonText(c: Context) = prefs(c).getBoolean("addonText", false)
     fun matchFrameRate(c: Context) = prefs(c).getBoolean("matchFrameRate", true)
     fun decodeAudio(c: Context) = prefs(c).getBoolean("decodeAudio", false)
+    /** Settings › Picture & sound › Decode DTS-HD to PCM: defaults ON on Fire TV where DTS-HD passthrough can be silent. */
+    fun decodeDtsHd(c: Context) = prefs(c).getBoolean("decodeDtsHd", isFireTvDevice())
     /** Settings › Text and poster size, for this TV: 1 is the House Lights size, more makes every screen bigger. */
     fun uiScale(c: Context) = prefs(c).getInt("uiScale", 100).coerceIn(100, 115) / 100f
     /** Settings › Video player: null plays in Alder, else the package of the video app each source goes to. */
@@ -314,6 +316,8 @@ class SettingsActivity : Screen() {
         Choice("matchFrameRate", getString(R.string.frame_rate), getString(R.string.frame_rate_hint), onOff()),
         Choice("decodeAudio", getString(R.string.audio_output), getString(R.string.audio_output_hint),
             listOf(false to getString(R.string.streams_auto), true to "PCM")),
+        Choice("decodeDtsHd", getString(R.string.decode_dts_hd), getString(R.string.decode_dts_hd_hint),
+            listOf(isFireTvDevice() to (if (isFireTvDevice()) on else off), !isFireTvDevice() to (if (isFireTvDevice()) off else on))),
         Choice("clearDialogue", getString(R.string.clear_dialogue), getString(R.string.clear_dialogue_setting_hint),
             listOf(false to off, true to on)),
     ) }
