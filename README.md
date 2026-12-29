@@ -5,8 +5,7 @@
 <h1 align="center">Miraya</h1>
 
 <p align="center">
-  <b>Stremio for the living room — tuned for Fire TV Stick 4K Max (2nd Gen) &amp; eARC soundbars.</b><br>
-  Named after <i>mirar</i> and <i>La Atalaya de Níjar</i> (Almería, Spain).
+  <b>Stremio for the living room — tuned for Fire TV Stick 4K Max (2nd Gen) &amp; eARC soundbars.</b>
 </p>
 
 <p align="center">
