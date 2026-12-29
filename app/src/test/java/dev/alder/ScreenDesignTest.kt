@@ -136,6 +136,40 @@ class ScreenDesignTest {
             "Select **Settings → Profile** to change it."), changes.map { it.summary })
     }
 
+    @Test fun whatsNewPicksLocalizedChangelogAndSuppressesUnreleasedInReleaseBuilds() {
+        val assets = setOf("CHANGELOG.md", "CHANGELOG.es.md")
+        assertEquals("CHANGELOG.es.md", changelogAssetName("es", assets))
+        assertEquals("CHANGELOG.es.md", changelogAssetName("es-ES", assets))
+        assertEquals("CHANGELOG.md", changelogAssetName("en-US", assets))
+        assertEquals("CHANGELOG.md", changelogAssetName("fr", assets))
+
+        val log = """
+            |## Unreleased
+            |### Novedades
+            |- **Borrador.** Solo en pruebas. **Ajustes → Fuentes → Solo fuentes en caché**.
+            |
+            |## 1.4-miraya.5
+            |### Novedades
+            |- **Mi Atalaya.** Tu biblioteca. **Ajustes → Idioma → Idioma de la app**.
+        """.trimMargin()
+
+        // Release builds never fall back to Unreleased when a version has no section.
+        val (missingRelease, missingPreview) = resolveWhatsNewChanges(log, "1.4-miraya.6", debug = false)
+        assertTrue(missingRelease.isEmpty())
+        assertEquals(false, missingPreview)
+
+        // Release builds show exact matching version notes and parse Spanish settings paths.
+        val (matched, matchedPreview) = resolveWhatsNewChanges(log, "1.4-miraya.5", debug = false)
+        assertEquals(listOf("Mi Atalaya"), matched.map { it.title })
+        assertEquals(listOf("Ajustes → Idioma → Idioma de la app"), matched.map { it.settingsPath })
+        assertEquals(false, matchedPreview)
+
+        // Debug builds preview non-empty Unreleased notes.
+        val (debugChanges, debugPreview) = resolveWhatsNewChanges(log, "1.4-miraya.5", debug = true)
+        assertEquals(listOf("Borrador"), debugChanges.map { it.title })
+        assertEquals(true, debugPreview)
+    }
+
     @Test fun debridServiceFromTagsAndLinks() {
         fun of(name: String, url: String = "https://example.com/v.mkv") = debridOf(name, url)?.let { "${it.short} ${it.cached}" }
         assertEquals("RD true", of("[RD+] Torrentio\n4k"))

@@ -375,7 +375,7 @@ class SearchActivity : Screen() {
             "shows" to ("Shows" to getString(R.string.tab_shows)),
             "movies" to ("Movies" to getString(R.string.tab_movies)),
             "live" to ("Live" to getString(R.string.tab_live)),
-            "library" to ("My Miraya" to getString(R.string.tab_my_list)),
+            "library" to ("My Atalaya" to getString(R.string.tab_my_list)),
         )
         val visible = orderTabs(Settings.tabOrder(this), tabsFor(catalogTypes)).filter { Settings.tabShown(this, it) }
         val ids = listOf("home") + visible

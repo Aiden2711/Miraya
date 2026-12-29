@@ -21,11 +21,13 @@ import java.util.Locale
  */
 object Settings {
     private fun prefs(c: Context) = c.getSharedPreferences("settings", Context.MODE_PRIVATE)
-    /** The language Alder shows ("es", "pt-BR"), for the whole TV; empty follows the TV's own language. */
-    fun appLanguage(c: Context): String =
-        if (android.os.Build.VERSION.SDK_INT >= 33) // the system keeps it, and its own per-app language page can change it
+    /** The language Miraya shows ("es-ES", "pt-BR"), for the whole TV; empty follows the TV's own language. */
+    fun appLanguage(c: Context): String {
+        val raw = if (android.os.Build.VERSION.SDK_INT >= 33) // the system keeps it, and its own per-app language page can change it
             c.getSystemService(android.app.LocaleManager::class.java)?.applicationLocales?.takeIf { !it.isEmpty }?.get(0)?.toLanguageTag().orEmpty()
         else prefs(c).getString("appLanguage", "").orEmpty()
+        return if (raw.equals("es", ignoreCase = true)) "es-ES" else raw
+    }
     fun setAppLanguage(c: Context, tag: String) {
         prefs(c).edit().putString("appLanguage", tag).apply()
         // Android 13 and later keep the choice themselves, so their own per-app language page shows it too.
@@ -455,7 +457,7 @@ class SettingsActivity : Screen() {
         if (::profileName.isInitialized) {
             val name = Profiles.active(this)?.name
             profileName.text = name?.let { getString(R.string.settings_profile_name, it) } ?: ""
-            avatar.text = name?.take(1)?.uppercase() ?: "A"
+            avatar.text = profileInitial(name)
             refresh.forEach { it() }
         }
         val key = authKey ?: return
@@ -658,7 +660,9 @@ class SettingsActivity : Screen() {
                 actionRow("Miraya", getString(R.string.version, Updates.mine(this)), getString(R.string.about_hint)) {
                     choose("Miraya", listOf(getString(R.string.action_ok)), getString(R.string.about_desc) + "\n\n" + getString(R.string.tmdb_notice)) {}
                 }
-                actionRow(getString(R.string.whats_new), getString(R.string.version, Updates.mine(this)), getString(R.string.whats_new_hint)) { whatsNew() }
+                if (hasWhatsNew(Updates.mine(this))) {
+                    actionRow(getString(R.string.whats_new), getString(R.string.version, Updates.mine(this)), getString(R.string.whats_new_hint)) { whatsNew() }
+                }
                 // Only while a crash waits to be sent: answered "No" on Home, or the send failed.
                 if (Crashes.sendable(this)) actionRow(getString(R.string.report_send), "", getString(R.string.report_send_hint)) {
                     sendReport { showGroup(Group.ABOUT) }
@@ -929,8 +933,8 @@ class SettingsActivity : Screen() {
 
     private companion object {
         const val UNLOCK_TO_CLEAR = 7
-        /** The languages Alder has words for, besides English; res/xml/locales_config.xml lists the same. */
-        val APP_LANGUAGES = listOf("en", "es", "pt-BR", "fr", "de", "it", "hi", "ar")
+        /** The languages Miraya has words for, besides English; res/xml/locales_config.xml lists the same. */
+        val APP_LANGUAGES = listOf("en", "es-ES", "pt-BR", "fr", "de", "it", "hi", "ar")
         val PRESETS = listOf(
             R.string.preset_addon_order to mapOf("release" to "", "hdrPref" to "", "maxHeight" to 0, "maxSizeGb" to 0),
             R.string.preset_best_picture to mapOf("release" to "remux", "hdrPref" to "dv", "maxHeight" to 0, "maxSizeGb" to 0),

@@ -15,5 +15,9 @@ class UpdatesTest {
         assertFalse(newerVersion("1.0", "1.0.1"))
         assertFalse(newerVersion("1.0.0", "1.0"))
         assertFalse(newerVersion("1.2", "1.2.0"))
+        assertTrue(newerVersion("1.4-miraya.5", "1.4-miraya.4"))
+        assertTrue(newerVersion("1.5-miraya.1", "1.4-miraya.5"))
+        assertFalse(newerVersion("1.4-miraya.5", "1.4-miraya.5"))
+        assertFalse(newerVersion("1.4-miraya.4", "1.4-miraya.5"))
     }
 }

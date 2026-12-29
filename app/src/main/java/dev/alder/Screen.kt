@@ -966,12 +966,29 @@ abstract class Screen : Activity() {
         rows.getOrNull(focus)?.requestFocus()
     }
 
-    /** Highlights come from CHANGELOG.md; the full release notes remain one remote action away. */
-    protected fun whatsNew(version: String = Updates.mine(this), quiet: Boolean = false) {
-        val changelog = runCatching { assets.open("CHANGELOG.md").bufferedReader().use { it.readText() } }.getOrDefault("")
+    private fun activeLanguageCode(): String {
+        val config = resources.configuration
+        @Suppress("DEPRECATION")
+        val locale = if (android.os.Build.VERSION.SDK_INT >= 24 && !config.locales.isEmpty) config.locales[0] else config.locale
+        return (locale?.language ?: java.util.Locale.getDefault().language).lowercase(java.util.Locale.US)
+    }
+
+    private fun readChangelog(): String {
+        val available = runCatching { assets.list("")?.toSet().orEmpty() }.getOrDefault(emptySet())
+        val name = changelogAssetName(activeLanguageCode(), available)
+        return runCatching { assets.open(name).bufferedReader().use { it.readText() } }.getOrDefault("")
+    }
+
+    /** True when the installed version has Miraya release notes to display in What's new. */
+    protected fun hasWhatsNew(version: String = Updates.mine(this)): Boolean {
         val debug = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
-        val preview = if (debug) changesFor(changelog, "Unreleased") else emptyList()
-        val changes = preview.ifEmpty { changesFor(changelog, version) }.ifEmpty { changesFor(changelog, "Unreleased") }
+        return resolveWhatsNewChanges(readChangelog(), version, debug).first.isNotEmpty()
+    }
+
+    /** Highlights come from the localized CHANGELOG asset; stays silent when this build has no notes. */
+    protected fun whatsNew(version: String = Updates.mine(this), quiet: Boolean = false) {
+        val debug = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
+        val (changes, isPreview) = resolveWhatsNewChanges(readChangelog(), version, debug)
         if (changes.isEmpty()) {
             if (!quiet) choose(getString(R.string.whats_new), listOf(getString(R.string.action_ok)),
                 getString(R.string.whats_new_no_notes, version)) {}
@@ -1001,7 +1018,7 @@ abstract class Screen : Activity() {
             })
             addView(text(R.string.whats_new, BODY, bold = true))
             addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
-            val label = if (preview.isNotEmpty()) getString(R.string.whats_new_preview)
+            val label = if (isPreview) getString(R.string.whats_new_preview)
                 else getString(R.string.whats_new_version, version)
             addView(text(label, SMALL, color = TUNGSTEN))
         }
@@ -1384,7 +1401,26 @@ internal class Change(
 
 internal data class PlayerExample(val name: String, val icon: String)
 
-private val changeSettingsPath = Regex("""(?:^|(?<=\.)\s+)\*\*((?:Settings|Audio & subtitles) → [^*]+)\*\*\.?$""")
+private val changeSettingsPath = Regex("""(?:^|(?<=\.)\s+)\*\*((?:Settings|Audio & subtitles|Ajustes|Configuración|Audio y subtítulos) → [^*]+)\*\*\.?$""")
+
+/** Picks CHANGELOG.<lang>.md when packaged for the active app language, otherwise CHANGELOG.md. */
+internal fun changelogAssetName(language: String, available: Set<String>): String {
+    val code = language.substringBefore('-').substringBefore('_').lowercase(java.util.Locale.US)
+    val localized = "CHANGELOG.$code.md"
+    return if (code.isNotEmpty() && localized in available) localized else "CHANGELOG.md"
+}
+
+/**
+ * Resolves entries for What's new. Debug builds preview non-empty Unreleased notes; release builds only show
+ * entries matching [version] and never fall back to Unreleased.
+ */
+internal fun resolveWhatsNewChanges(changelog: String, version: String, debug: Boolean): Pair<List<Change>, Boolean> {
+    if (debug) {
+        val preview = changesFor(changelog, "Unreleased")
+        if (preview.isNotEmpty()) return preview to true
+    }
+    return changesFor(changelog, version) to false
+}
 
 /** Spotlight markers set the short first view. Older changelogs fall back to their first seven entries. */
 internal fun showcaseHighlights(changes: List<Change>): List<Change> =

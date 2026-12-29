@@ -15,8 +15,8 @@ import java.net.URL
  * on an older version, and Android's package installer puts it in place (same signing key, so data stays).
  */
 object Updates {
-    // Disabled in Mirto: updates are sideloaded locally via adb rather than pulling upstream Alder releases.
-    private const val LATEST = ""
+    private const val LATEST = "https://api.github.com/repos/Aiden2711/Miraya/releases/latest"
+    private const val REPO_DOWNLOAD_PREFIX = "https://github.com/Aiden2711/Miraya/"
     private const val CHECK_INTERVAL = 4 * 3600_000L // 4 hours instead of once a day
 
     class Release(val version: String, val apk: String)
@@ -105,8 +105,8 @@ object Updates {
             try {
                 // Timeouts: a stalled download used to wait forever with no word. A short file (a dropped connection)
                 // is refused here, before Android's installer calls it a package it can't parse.
-                // Only Alder's own GitHub releases, over https; Android's same-key check is the second guard.
-                if (!release.apk.startsWith("https://github.com/")) throw java.io.IOException("not a GitHub download")
+                // Only Miraya's own GitHub releases, over https; Android's same-key check is the second guard.
+                if (!release.apk.startsWith(REPO_DOWNLOAD_PREFIX)) throw java.io.IOException("not a Miraya GitHub download")
                 val c = URL(release.apk).openConnection() as java.net.HttpURLConnection
                 c.useCaches = false // 30 MB that would push pictures out of the response cache
                 c.connectTimeout = 15_000
@@ -114,7 +114,7 @@ object Updates {
                 if (c.responseCode !in 200..299) throw java.io.IOException("HTTP ${c.responseCode}")
                 val expected = if (Build.VERSION.SDK_INT >= 24) c.contentLengthLong else c.contentLength.toLong()
                 val written = c.inputStream.use { input ->
-                    session.openWrite("Alder.apk", 0, -1).use { out -> input.copyTo(out).also { session.fsync(out) } }
+                    session.openWrite("Miraya.apk", 0, -1).use { out -> input.copyTo(out).also { session.fsync(out) } }
                 }
                 if (expected > 0 && written != expected) throw java.io.IOException("download cut short: $written of $expected bytes")
             } catch (e: Exception) {
@@ -147,10 +147,10 @@ object Updates {
     private fun prefs(c: Context) = c.getSharedPreferences("updates", Context.MODE_PRIVATE)
 }
 
-/** True when version [a] is newer than [b] ("1.10" > "1.9"; missing parts count as 0). */
+/** True when version [a] is newer than [b] ("1.10" > "1.9", "1.4-miraya.5" > "1.4-miraya.4"; missing parts count as 0). */
 internal fun newerVersion(a: String, b: String): Boolean {
-    val x = a.split('.').map { it.toIntOrNull() ?: 0 }
-    val y = b.split('.').map { it.toIntOrNull() ?: 0 }
+    val x = Regex("\\d+").findAll(a).map { it.value.toIntOrNull() ?: 0 }.toList()
+    val y = Regex("\\d+").findAll(b).map { it.value.toIntOrNull() ?: 0 }.toList()
     for (i in 0 until maxOf(x.size, y.size)) {
         val d = x.getOrElse(i) { 0 } - y.getOrElse(i) { 0 }
         if (d != 0) return d > 0

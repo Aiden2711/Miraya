@@ -15,8 +15,8 @@ android {
         applicationId = "dev.miraya"
         minSdk = 23
         targetSdk = 36
-        versionCode = 13
-        versionName = "1.4-miraya.4"
+        versionCode = 14
+        versionName = "1.4-miraya.5"
         // Fire TV Stick 4K Max (2nd Gen, AFTKRT) runs 32-bit armeabi-v7a userspace; drop dead arm64 binaries.
         // Pass -Pemu to build an x86 APK for the local Android TV emulator.
         ndk { abiFilters += if (project.hasProperty("emu")) listOf("x86") else listOf("armeabi-v7a") }
@@ -74,18 +74,22 @@ android {
     }
 }
 
-// CHANGELOG.md goes into the app as an asset, so "What's new" shows the notes for the version installed, offline.
+// CHANGELOG*.md goes into the app as assets, so "What's new" shows localized Miraya notes for the version installed, offline.
 abstract class ChangelogAsset : DefaultTask() {
-    @get:InputFile abstract val changelog: RegularFileProperty
+    @get:InputFiles abstract val changelogs: ConfigurableFileCollection
     @get:OutputDirectory abstract val outputDir: DirectoryProperty
 
     @TaskAction fun copy() {
-        changelog.get().asFile.copyTo(outputDir.get().file("CHANGELOG.md").asFile, overwrite = true)
+        val out = outputDir.get().asFile
+        out.listFiles()?.forEach { it.delete() }
+        changelogs.files.filter { it.isFile }.forEach { src ->
+            src.copyTo(out.resolve(src.name), overwrite = true)
+        }
     }
 }
 
 val changelogAsset = tasks.register<ChangelogAsset>("changelogAsset") {
-    changelog.set(rootProject.layout.projectDirectory.file("CHANGELOG.md"))
+    changelogs.from(rootProject.fileTree(rootProject.layout.projectDirectory) { include("CHANGELOG.md", "CHANGELOG.*.md") })
 }
 
 androidComponents {

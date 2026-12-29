@@ -112,7 +112,7 @@ class TranslationStringsTest {
 
     @Test fun localesConfigListsEveryLanguage() {
         val config = File(res, "xml/locales_config.xml").readText()
-        (listOf("en") + locales.map { if (it == "pt") "pt-BR" else it }).forEach { lang ->
+        (listOf("en") + locales.map { when (it) { "es" -> "es-ES"; "pt" -> "pt-BR"; else -> it } }).forEach { lang ->
             assertTrue("locales_config.xml must declare $lang", config.contains("""<locale android:name="$lang"/>"""))
         }
     }
