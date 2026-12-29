@@ -130,6 +130,8 @@ object Settings {
         prefs(c).edit().putString(key, json.toString()).apply()
     }
     fun alwaysList(c: Context) = prefs(c).getBoolean("alwaysList", false)
+    /** Settings › Sources › Cached streams only: auto-play picks only streams tagged as cached on debrid. */
+    fun cachedOnly(c: Context) = prefs(c).getBoolean("cachedOnly", false)
     /** Settings › Source list: true shows each source as its add-on wrote it, in a wider list. */
     fun addonText(c: Context) = prefs(c).getBoolean("addonText", false)
     fun matchFrameRate(c: Context) = prefs(c).getBoolean("matchFrameRate", true)
@@ -287,6 +289,7 @@ class SettingsActivity : Screen() {
             listOf(false to getString(R.string.play_best_source), true to getString(R.string.play_show_sources))),
         Choice("addonText", getString(R.string.source_list), getString(R.string.source_list_hint),
             listOf(false to getString(R.string.source_list_clean), true to getString(R.string.source_list_addon))),
+        Choice("cachedOnly", getString(R.string.cached_only), getString(R.string.cached_only_hint), onOff()),
         // Alder, then each video app on this TV by its own name.
         Choice("videoPlayer", getString(R.string.video_player), getString(R.string.video_player_hint),
             listOf("" to getString(R.string.video_player_alder)) + ExternalPlayer.installed(this)),

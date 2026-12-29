@@ -229,6 +229,8 @@
     <string name="source_list_hint">Cómo se muestra cada fuente. El texto del complemento muestra lo que escribe tu complemento, en una lista más ancha, como en Stremio.</string>
     <string name="source_list_clean">Limpia</string>
     <string name="source_list_addon">Como lo escribe el complemento</string>
+    <string name="cached_only">Solo fuentes en caché</string>
+    <string name="cached_only_hint">Al pulsar Reproducir solo se eligen fuentes ya en caché en tu servicio debrid. Las demás y P2P siguen disponibles al mantener OK.</string>
     <string name="max_quality">Calidad máxima</string>
     <string name="max_quality_hint">Las versiones por encima de esta se omiten al elegir una fuente.</string>
     <string name="no_limit">Sin límite</string>

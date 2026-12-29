@@ -1,19 +1,21 @@
 package dev.alder
 
-import androidx.media3.exoplayer.DefaultLoadControl
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BufferSizeTest {
     private val mb = 1024L * 1024
 
-    @Test fun largeHeapGets200Mb() = assertEquals((200 * mb).toInt(), bufferBytesFor(512 * mb))
+    @Test fun smallHeapGets48Mb() {
+        assertEquals((48 * mb).toInt(), bufferBytesFor(192 * mb))
+        assertEquals((48 * mb).toInt(), bufferBytesFor(256 * mb))
+    }
 
-    @Test fun middleHeapKeeps250MbFree() = assertEquals((134 * mb).toInt(), bufferBytesFor(384 * mb))
-
-    @Test fun smallHeapKeepsMedia3Limit() {
-        assertNull(bufferBytesFor(192 * mb))
-        assertNull(bufferBytesFor(250 * mb + DefaultLoadControl.DEFAULT_VIDEO_BUFFER_SIZE))
+    @Test fun fireTvAndLargeHeapsGet64Mb() {
+        assertEquals((64 * mb).toInt(), bufferBytesFor(384 * mb))
+        assertEquals((64 * mb).toInt(), bufferBytesFor(512 * mb))
     }
 }

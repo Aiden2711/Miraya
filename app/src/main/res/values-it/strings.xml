@@ -229,6 +229,8 @@
     <string name="source_list_hint">Come appare ogni fonte. Il testo del componente mostra ciò che scrive il tuo componente aggiuntivo, in un elenco più largo, come in Stremio.</string>
     <string name="source_list_clean">Pulito</string>
     <string name="source_list_addon">Come lo scrive il componente</string>
+    <string name="cached_only">Solo fonti in cache</string>
+    <string name="cached_only_hint">La riproduzione automatica sceglie solo fonti già in cache sul tuo servizio debrid. Le altre e P2P restano disponibili tenendo premuto OK.</string>
     <string name="max_quality">Qualità massima</string>
     <string name="max_quality_hint">Le versioni sopra questa vengono saltate nella scelta della fonte.</string>
     <string name="no_limit">Nessun limite</string>

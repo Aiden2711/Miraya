@@ -474,6 +474,7 @@ class PlayerActivity : Screen() {
             sources = JSONArray(sourcesJson).objects().map { PlaybackSource(Stream.read(it)) }
         }
         if (sources.isEmpty() && isTrailer) return finish()
+        Images.trimForPlayback()
         decodeAudio = Settings.decodeAudio(this)
         speed = if (isTrailer || isLiveType(type)) 1f else Settings.titleChoice(this, metaId)?.speed?.takeIf { it in SPEEDS } ?: 1f // kept per title, like audio and subtitles
         dialogueProcessor.enabled = Settings.clearDialogue(this)
@@ -498,10 +499,11 @@ class PlayerActivity : Screen() {
                 out.addAll(wrapped)
             }
         }.setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON) // ffmpeg after the TV's own decoders
+            .setEnableDecoderFallback(true)
         // Start after 2 s of video and 4 s after a stall, not 1 s and 2 s: big files stall again at once on 2 s.
         val load = DefaultLoadControl.Builder().setBufferDurationsMs(DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
             DefaultLoadControl.DEFAULT_MAX_BUFFER_MS, 2_000, 4_000)
-            .apply { bufferBytesFor(Runtime.getRuntime().maxMemory())?.let(::setTargetBufferBytes) }.build()
+            .setTargetBufferBytes(bufferBytesFor(Runtime.getRuntime().maxMemory())).build()
         val selector = DefaultTrackSelector(this).apply {
             setParameters(buildUponParameters().setAllowInvalidateSelectionsOnRendererCapabilitiesChange(true))
         }
@@ -974,7 +976,11 @@ class PlayerActivity : Screen() {
 
     private fun dismissBackdrop() {
         if (::backdropArt.isInitialized && backdropArt.visibility == View.VISIBLE) {
-            backdropArt.exit(PAGE_MS).alpha(0f).withEndAction { backdropArt.visibility = View.GONE }
+            backdropArt.exit(PAGE_MS).alpha(0f).withEndAction {
+                backdropArt.visibility = View.GONE
+                backdropArt.setImageDrawable(null)
+                backdropArt.tag = null
+            }
             backdropShade.exit(PAGE_MS).alpha(0f).withEndAction { backdropShade.visibility = View.GONE }
         }
     }
@@ -1728,13 +1734,17 @@ class PlayerActivity : Screen() {
      */
     private fun matchFrameRate(fps: Float) {
         if (fps <= 0f || !Settings.matchFrameRate(this)) return
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            (view.videoSurfaceView as? android.view.SurfaceView)?.holder?.surface
+                ?.takeIf { it.isValid }
+                ?.setFrameRate(fps, android.view.Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
+        }
         val display = window.decorView.display ?: return
         val now = display.mode
-        fun fits(m: Display.Mode) = (m.refreshRate / fps).let { r -> r.roundToInt() >= 1 && abs(r - r.roundToInt()) < 0.0005f }
-        if (fits(now)) return
-        val best = display.supportedModes
-            .filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight && fits(it) }
-            .minByOrNull { it.refreshRate } ?: return
+        val sameSize = display.supportedModes
+            .filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }
+        val targetHz = pickBestRefreshRate(sameSize.map { it.refreshRate }, now.refreshRate, fps) ?: return
+        val best = sameSize.firstOrNull { it.refreshRate == targetHz } ?: return
         window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
     }
 
@@ -3730,12 +3740,38 @@ internal fun resizeModeFor(fit: String) = when (fit) {
 }
 
 /**
- * The buffer's size limit for the memory Android gives Alder ([maxHeap], bytes), or null for Media3's own (about 131 MB:
- * 10 to 17 s of a 4K remux). With the large heap (512 MB on most TV boxes) the buffer can use up to 200 MB, and
- * 250 MB stays free for decoders, pictures and screens. As NuvioTV does it.
+ * Explicit buffer size cap tuned for 2 GB RAM / 32-bit Fire TV Stick 4K Max 2nd Gen (AFTKRT, 384m largeHeap).
+ * Prevents Alder's fallback to Media3's 125 MiB default on <=381 MB heaps, leaving room for decoders and UI.
  */
-@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-internal fun bufferBytesFor(maxHeap: Long): Int? {
+internal fun bufferBytesFor(maxHeap: Long): Int {
     val mb = 1024L * 1024
-    return (maxHeap - 250 * mb).coerceAtMost(200 * mb).takeIf { it > DefaultLoadControl.DEFAULT_VIDEO_BUFFER_SIZE }?.toInt()
+    return (if (maxHeap <= 256 * mb) 48 * mb else 64 * mb).toInt()
+}
+
+/**
+ * Two-tier refresh-rate matcher (validated in Mirto Experiment E1):
+ * - Tier 1 (<0.05% relative frame-time drift): exact integer multiples (23.976 -> 23.976 Hz, 24 -> 24 Hz).
+ * - Tier 2 (<0.15% drift): covers 23.976/23.98 <-> 24 Hz and 29.97 <-> 30 Hz on integer-only TVs.
+ * Returns null when [currentRate] already satisfies the best tier or no suitable mode exists.
+ */
+internal fun pickBestRefreshRate(supportedRates: List<Float>, currentRate: Float, fps: Float): Float? {
+    if (fps <= 0f || supportedRates.isEmpty()) return null
+    fun drift(hz: Float): Float {
+        val ratio = hz / fps
+        val mult = ratio.roundToInt()
+        if (mult < 1) return Float.POSITIVE_INFINITY
+        return abs(ratio - mult) / mult
+    }
+    val tier1 = supportedRates.filter { drift(it) < 0.0005f }
+        .sortedWith(compareBy<Float> { drift(it) }.thenBy { it })
+    if (tier1.isNotEmpty()) {
+        return if (drift(currentRate) < 0.0005f) null else tier1.first()
+    }
+    val tier2 = supportedRates.filter { drift(it) < 0.0015f }
+        .sortedWith(compareBy<Float> { drift(it) }.thenBy { it })
+    if (tier2.isNotEmpty()) {
+        val best = tier2.first()
+        return if (drift(currentRate) < 0.0015f && currentRate <= best) null else best
+    }
+    return null
 }

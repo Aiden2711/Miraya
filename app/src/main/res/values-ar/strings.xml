@@ -233,6 +233,8 @@
     <string name="source_list_hint">طريقة عرض كل مصدر. يعرض خيار نص الإضافة وصف المصدر كما كتبته الإضافة، في قائمة أعرض كما في Stremio.</string>
     <string name="source_list_clean">عرض مبسّط</string>
     <string name="source_list_addon">كما كتبته الإضافة</string>
+    <string name="cached_only">المصادر المخزنة مؤقتًا فقط</string>
+    <string name="cached_only_hint">يختار التشغيل التلقائي المصادر المخزنة مسبقًا في خدمة Debrid فقط. تبقى المصادر الأخرى وP2P متاحة عند الضغط مطولًا على OK.</string>
     <string name="max_quality">أعلى جودة</string>
     <string name="max_quality_hint">يتجاوز Alder المصادر التي تزيد جودتها على هذا الحد عند اختيار مصدر.</string>
     <string name="no_limit">بلا حد</string>

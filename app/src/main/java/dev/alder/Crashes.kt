@@ -10,6 +10,11 @@ class App : android.app.Application() {
         ProgressSaves.init(this)
         Crashes.install(this)
     }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        Images.trimMemory(level)
+    }
 }
 
 /**

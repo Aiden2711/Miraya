@@ -228,6 +228,8 @@
     <string name="source_list_hint">Wie jede Quelle angezeigt wird. Der Text des Add-ons zeigt, was dein Add-on schreibt, in einer breiteren Liste wie in Stremio.</string>
     <string name="source_list_clean">Übersichtlich</string>
     <string name="source_list_addon">Wie das Add-on schreibt</string>
+    <string name="cached_only">Nur zwischengespeicherte Quellen</string>
+    <string name="cached_only_hint">Die automatische Wiedergabe wählt nur bereits auf deinem Debrid-Dienst zwischengespeicherte Quellen. Andere und P2P bleiben per langem OK verfügbar.</string>
     <string name="max_quality">Höchste Qualität</string>
     <string name="max_quality_hint">Versionen darüber werden bei der Quellenwahl übersprungen.</string>
     <string name="no_limit">Keine Grenze</string>

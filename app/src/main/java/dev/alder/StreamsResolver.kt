@@ -50,6 +50,7 @@ object StreamsResolver {
             .thenByDescending { binge != null && it.bingeGroup == binge }
             .thenBy { it.awkward }
             .thenBy { it.dolbyVisionOnly && !tv.dolbyVision }
+            .thenBy { it.likelyDolbyVisionProfile7 }
             .thenByDescending { it.fit(tv, displayHeight) }
             .thenByDescending(prefer)
             // Among equally preferred sources, the sharpest picture the TV can show, not the add-on's first.
@@ -88,10 +89,20 @@ object StreamsResolver {
     fun wanted(context: Context, s: Stream, maxHeight: Int = 0): Boolean {
         val limitHeight = maxHeight.takeIf { it > 0 } ?: Settings.maxHeight(context)
         val maxBytes = Settings.maxSizeGb(context) * 1_073_741_824L
-        return (limitHeight == 0 || s.height == 0 || s.height <= limitHeight) &&
-            (maxBytes == 0L || s.size == 0L || s.size <= maxBytes) &&
-            (Settings.hdr(context) || !s.isHdr) && !s.cam
+        return wantedStream(s, limitHeight, maxBytes, Settings.hdr(context), Settings.cachedOnly(context))
     }
+
+    internal fun wantedStream(
+        s: Stream,
+        limitHeight: Int,
+        maxBytes: Long,
+        allowHdr: Boolean,
+        cachedOnly: Boolean = false,
+    ): Boolean =
+        (limitHeight == 0 || s.height == 0 || s.height <= limitHeight) &&
+            (maxBytes == 0L || s.size == 0L || s.size <= maxBytes) &&
+            (allowHdr || !s.isHdr) && !s.cam &&
+            (!cachedOnly || s.isCached)
 
     internal fun automaticLanguages(context: Context, metaId: String?): List<String> =
         if (Settings.dub(context) == "mine") languageOrder(Settings.preferredAudio(context, metaId), Settings.fallbackAudio(context))

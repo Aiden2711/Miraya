@@ -23,10 +23,31 @@ object Images {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
     // On API 23-25 bitmaps live in the Java heap instead of GPU memory, so halve the cache share there.
+    // Fixed budgets tuned for 2 GB RAM / 32-bit Fire TV Stick 4K Max 2nd Gen (AFTKRT, 384m largeHeap).
     private val softwareBitmaps = android.os.Build.VERSION.SDK_INT < 26
-    private val cards = store(Runtime.getRuntime().maxMemory() / if (softwareBitmaps) 8 else 4)
-    private val screens = store(Runtime.getRuntime().maxMemory() / if (softwareBitmaps) 12 else 6)
+    private val cards = store(if (softwareBitmaps) 14L * 1024 * 1024 else 28L * 1024 * 1024)
+    private val screens = store(if (softwareBitmaps) 8L * 1024 * 1024 else 16L * 1024 * 1024)
     private fun cache(widthPx: Int) = if (widthPx > 1000) screens else cards
+
+    /** Frees backdrop art and trims poster cache when entering the video player on 2 GB devices. */
+    fun trimForPlayback() {
+        screens.evictAll()
+        cards.trimToSize(8 * 1024 * 1024)
+    }
+
+    /** Responds to OS memory-pressure callbacks so Fire OS does not kill Mirto in the background or mid-playback. */
+    fun trimMemory(level: Int) {
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE) {
+            screens.evictAll()
+        }
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            cards.trimToSize(8 * 1024 * 1024)
+        }
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            screens.evictAll()
+            cards.evictAll()
+        }
+    }
     // Home asks only for posters near the screen and lets far ones go, so this pool and cache stay small.
     /** Threads in the card pool: the first this many requests start at once, ahead of the newest-first queue. */
     const val THREADS = 8
@@ -171,10 +192,12 @@ object Images {
     private fun key(url: String, widthPx: Int, look: Look? = null) = "$url#$widthPx" + (look?.name?.let { "#$it" } ?: "")
 
     private fun decode(bytes: ByteArray, widthPx: Int, config: Bitmap.Config = GPU_BITMAP): Bitmap? {
+        // Clamp full-screen decodes to 1280 px wide (matching TMDB w1280) so 4K UI modes never allocate 33 MB bitmaps.
+        val targetWidth = widthPx.coerceAtMost(1280)
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         var sample = 1
-        while (bounds.outWidth / (sample * 2) >= widthPx) sample *= 2
+        while (bounds.outWidth / (sample * 2) >= targetWidth) sample *= 2
         // Then scaled to exactly the width shown: a card's poster halved from 780 px was still 390 px for a 248 px card,
         // two and a half times the memory.
         val sampled = bounds.outWidth / sample
@@ -183,7 +206,7 @@ object Images {
         val options = BitmapFactory.Options().apply {
             inSampleSize = sample
             inPreferredConfig = config
-            if (sampled > widthPx) { inScaled = true; inDensity = sampled; inTargetDensity = widthPx }
+            if (sampled > targetWidth) { inScaled = true; inDensity = sampled; inTargetDensity = targetWidth }
         }
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
     }

@@ -15,7 +15,10 @@ class Device internal constructor(val hevc: Boolean, val av1: Boolean, val dolby
 
         @androidx.annotation.OptIn(UnstableApi::class)
         fun of(context: Context): Device = known ?: run {
-            val decoders = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { !it.isEncoder }
+            val allDecoders = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { !it.isEncoder }
+            val decoders = if (android.os.Build.VERSION.SDK_INT >= 29) {
+                allDecoders.filter { it.isHardwareAccelerated }.ifEmpty { allDecoders }
+            } else allDecoders
             val types = decoders.flatMap { it.supportedTypes.asList() }.map { it.lowercase() }.toSet()
             // Dolby Vision means profile 5 at 4K (web releases with no HDR10 base). Having a Dolby Vision decoder isn't
             // enough: the test TV has four and none takes dvhe.05.06, so those files never showed a picture.

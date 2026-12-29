@@ -427,7 +427,10 @@ class Stream(
         .replace(Regex("\\s*\\((.+?)\\)\\s*$"), "  ·  $1") + (debrid?.let { "  ·  ${it.name}" } ?: "")
 
     /** The debrid service it comes through, null for a direct link. */
-    val debrid: Debrid? = if (torrent == null) debridOf(title, url) else null
+    val debrid: Debrid? = if (torrent == null) debridOf(title, url, description) else null
+
+    /** True when this stream comes from a debrid service and is tagged as already cached (instant start). */
+    val isCached: Boolean get() = torrent == null && debrid?.cached == true
 
     /** Its link as the player gets it: at once for a link, through the engine for a torrent. Off the main thread. */
     fun open(context: android.content.Context, episode: Pair<Int, Int>? = null): Opened =
@@ -455,6 +458,10 @@ class Stream(
     val dolbyVisionOnly get() = dolbyVision && !hdr
     val dolbyVision = Regex("\\b(dv|dovi|dolby.?vision)\\b").containsMatchIn(words)
     val hdr = Regex("\\bhdr|\\bp8\\b|hybrid").containsMatchIn(words) // P8 and hybrid DV carry an HDR10 base
+    private val dvP7Explicit = Regex("\\b(p7|profile[ ._-]?7|fel)\\b").containsMatchIn(words)
+    private val dvP8Explicit = Regex("\\b(p8(\\.1)?|profile[ ._-]?8|hybrid)\\b").containsMatchIn(words)
+    /** UHD Blu-ray Dolby Vision Profile 7 (often FEL): Fire TV Stick 4K Max 2nd Gen can black-screen or tint on FEL. */
+    val likelyDolbyVisionProfile7: Boolean get() = dolbyVision && (dvP7Explicit || (remux && !dvP8Explicit))
     private val hevc = Regex("hevc|[xh].?265").containsMatchIn(words)
     private val av1 = Regex("\\bav1\\b").containsMatchIn(words)
 
@@ -686,16 +693,22 @@ private val debridFlash = Regex("(⚡️?)\\s*($debridCodes)\\b")
  * The debrid service from a source's name, else from its link (Torrentio's /resolve/realdebrid/…, or the service's
  * own download host). Null for a direct link or a service it doesn't know.
  */
-internal fun debridOf(name: String, url: String): Debrid? {
+internal fun debridOf(name: String, url: String, description: String = ""): Debrid? {
     fun service(code: String) = debridServices.first { it.first.equals(code, ignoreCase = true) }
+    val combined = "$name\n$description"
+    fun cacheHint(): Boolean? = when {
+        combined.contains("⚡") || combined.contains("✅") -> true
+        combined.contains("⏳") || Regex("\\bdownload\\b", RegexOption.IGNORE_CASE).containsMatchIn(name) -> false
+        else -> null
+    }
     debridTag.find(name)?.let { m ->
         val mark = m.groupValues[2].lowercase()
-        val cached = when { mark == "+" || mark.startsWith("⚡") -> true; mark == "⏳" || mark == "download" -> false; else -> null }
+        val cached = when { mark == "+" || mark.startsWith("⚡") -> true; mark == "⏳" || mark == "download" -> false; else -> cacheHint() }
         return service(m.groupValues[1]).let { Debrid(it.second, it.first, cached) }
     }
     debridFlash.find(name)?.let { m -> return service(m.groupValues[2]).let { Debrid(it.second, it.first, true) } }
     val link = url.lowercase()
-    return debridServices.firstOrNull { (_, _, hosts) -> hosts.any { it in link } }?.let { Debrid(it.second, it.first, null) }
+    return debridServices.firstOrNull { (_, _, hosts) -> hosts.any { it in link } }?.let { Debrid(it.second, it.first, cacheHint()) }
 }
 
 internal fun runtime(text: String): String {
