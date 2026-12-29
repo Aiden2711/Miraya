@@ -1,0 +1,55 @@
+/* Alder web tokens. Colour, glass and light follow design/DESIGN_SYSTEM.md (House Lights). */
+@font-face { font-family: Inter; src: url(assets/inter.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Instrument Serif"; src: url(assets/instrument-serif.woff2) format("woff2"); font-display: swap; }
+
+:root {
+  color-scheme: dark;
+
+  /* 1. Primitives */
+  --black: #0e0c0a;
+  --white: #f3eee6;
+  --tungsten: #f3d9b1;
+
+  /* 2. Roles. Components read only these. */
+  --bg: var(--black);
+  --text: var(--white);
+  --text-2: rgb(243 238 230 / .76);
+  --rule: rgb(255 240 220 / .16);
+  --accent: var(--tungsten);      /* one phrase per heading, the main button, the code, focus, progress */
+  --on-accent: var(--black);
+  --glass: rgb(40 34 28 / .42);
+  --glass-edge: rgb(255 240 220 / .16);
+  --glass-top: rgb(255 245 230 / .30);
+
+  /* 3. Type, same split as the app: Instrument Serif for names and headings, Inter for the rest. */
+  --sans: Inter, system-ui, sans-serif;
+  --serif: "Instrument Serif", Georgia, serif;
+  --t-display: 400 clamp(3.25rem, 6.4vw, 5.5rem) / 1 var(--serif);
+  --t-title: 400 clamp(2.375rem, 4.4vw, 3.75rem) / 1.02 var(--serif);
+  --t-quote: 400 clamp(1.75rem, 3.3vw, 2.75rem) / 1.14 var(--serif);
+  --t-name: 400 clamp(1.625rem, 2.2vw, 1.875rem) / 1.2 var(--serif);
+  --t-head: 600 1rem / 1.4 var(--sans);
+  --t-lead: 400 clamp(1rem, 1.2vw, 1.125rem) / 1.5 var(--sans);
+  --t-body: 400 .9375rem / 1.55 var(--sans);
+  --t-small: 500 .875rem / 1.45 var(--sans);
+  --track-display: -.022em;
+  --track-title: -.016em;
+
+  /* 4. Space, 4px base */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px;
+  --s7: 48px; --s8: 64px; --s9: 96px;
+  --band: clamp(48px, 6vw, 84px);        /* between parts of one chapter */
+  --chapter: clamp(88px, 10vw, 144px);
+  --split: calc((100% - 3 * var(--s6)) / 4) minmax(0, 1fr);   /* the page's four columns, one and three */
+  --page: 1080px;
+  --edge: clamp(20px, 5vw, 96px);
+
+  /* 5. Shape */
+  --r-control: 12px;
+  --r-screen: clamp(10px, 1.1vw, 16px);
+
+  /* 6. Motion */
+  --focus: 180ms;                 /* hover, press */
+  --film: 900ms;                  /* film light changes colour */
+  --ease: cubic-bezier(.22, 1, .36, 1);
+}
