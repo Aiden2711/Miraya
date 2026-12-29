@@ -12,12 +12,15 @@ object Http {
      * Answers kept on disk (title details, catalogs, the library, the addon list), so a screen can draw from last time
      * at once and refresh behind it, as Netflix and NuvioTV do. Set once at start; null keeps nothing.
      */
+    @Volatile
     var saved: File? = null
         set(dir) {
             field = dir
             dir?.mkdirs()
-            trim()
         }
+
+    /** Trims the on-disk answer cache down to 60 MB (call off the main thread). */
+    fun trimCache() = trim()
 
     /** Set once at start with the app's version. */
     var userAgent = "Alder"

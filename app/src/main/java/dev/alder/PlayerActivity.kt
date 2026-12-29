@@ -457,6 +457,8 @@ class PlayerActivity : Screen() {
     private var audioFocusRequest: android.media.AudioFocusRequest? = null
     private var pausedByFocusLoss = false
     private var matchedFps = 0f
+    private var sessionDurationMs = 0L
+    private val endsFormat by lazy { SimpleDateFormat("h:mm a", Locale.getDefault()) }
     private val loadingTask = object : Runnable {
         override fun run() {
             if (loading.visibility != View.VISIBLE || player.playbackState != Player.STATE_BUFFERING) return
@@ -513,6 +515,7 @@ class PlayerActivity : Screen() {
             setParameters(buildUponParameters().setAllowInvalidateSelectionsOnRendererCapabilitiesChange(true))
         }
         player = ExoPlayer.Builder(this, renderers).setLoadControl(load).setTrackSelector(selector).build()
+        player.videoChangeFrameRateStrategy = C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
         setupMediaSession()
         player.setPlaybackSpeed(speed)
         player.addAnalyticsListener(object : AnalyticsListener {
@@ -689,6 +692,9 @@ class PlayerActivity : Screen() {
                     ?: getString(R.string.player_starting, currentSource?.stream?.label.orEmpty()))
                 if (state == Player.STATE_READY) {
                     updateSpeedAvailability()
+                    if (player.duration > 0 && player.duration != sessionDurationMs) {
+                        updateMediaSessionMetadata(player.duration)
+                    }
                     if (started) {
                         retries = 0 // the source recovered: the next network drop gets its own two retries
                         hideLoading()
@@ -723,6 +729,7 @@ class PlayerActivity : Screen() {
                     lastPosition = new.positionMs // a jump is not watched time
                     skipped.clear() // back into an intro: offer it again
                     skip.tag = null // with a new 10 s window, not the old one
+                    updateMediaSessionState()
                 }
             }
 
@@ -1475,6 +1482,7 @@ class PlayerActivity : Screen() {
             showStillWatching(null)
         }
         record()
+        updateMediaSessionState()
         if (++ticks % 6 == 0) push()
         main.postDelayed(tickTask, TICK)
     }
@@ -1757,7 +1765,9 @@ class PlayerActivity : Screen() {
                 ?.takeIf { it.isValid }
                 ?.setFrameRate(fps, android.view.Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
         }
-        val display = window.decorView.display ?: return
+        val display = window.decorView.display
+            ?: getSystemService(android.hardware.display.DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
+            ?: return
         val now = display.mode
         val sameSize = display.supportedModes
             .filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }
@@ -1773,22 +1783,71 @@ class PlayerActivity : Screen() {
         session.setCallback(object : android.media.session.MediaSession.Callback() {
             override fun onPlay() { if (::player.isInitialized) player.play() }
             override fun onPause() { if (::player.isInitialized) player.pause() }
-            override fun onFastForward() { if (::player.isInitialized && started) { showControls(bar); scrub(SKIP) } }
-            override fun onRewind() { if (::player.isInitialized && started) { showControls(bar); scrub(-SKIP) } }
-            override fun onSeekTo(pos: Long) { if (::player.isInitialized && started && canSeek()) player.seekTo(pos) }
+            override fun onFastForward() {
+                if (::player.isInitialized && started) {
+                    showControls(bar)
+                    scrub(SKIP)
+                    updateMediaSessionState()
+                }
+            }
+            override fun onRewind() {
+                if (::player.isInitialized && started) {
+                    showControls(bar)
+                    scrub(-SKIP)
+                    updateMediaSessionState()
+                }
+            }
+            override fun onSeekTo(pos: Long) {
+                if (::player.isInitialized && started && canSeek()) {
+                    player.seekTo(pos.coerceAtLeast(0L))
+                    updateMediaSessionState()
+                }
+            }
+            override fun onSkipToNext() {
+                if (!::player.isInitialized || !started) return
+                if (skip.visibility == View.VISIBLE) {
+                    (skip.tag as? IntroSegment)?.takeIf { canSeek() }?.let { player.seekTo(it.endMs) }
+                    skip.visibility = View.GONE
+                    updateMediaSessionState()
+                } else if (nextVideo() != null) {
+                    playNext(0)
+                } else if (markers.size > 1 && canSeek()) {
+                    TimelineMarkers.findNext(markers, player.currentPosition)?.let {
+                        player.seekTo(it.timeMs)
+                        updateMediaSessionState()
+                    }
+                }
+            }
+            override fun onSkipToPrevious() {
+                if (!::player.isInitialized || !started || !canSeek()) return
+                val target = if (markers.size > 1) TimelineMarkers.findPrev(markers, player.currentPosition)?.timeMs ?: 0L else 0L
+                player.seekTo(target)
+                updateMediaSessionState()
+            }
+            override fun onSetPlaybackSpeed(requestedSpeed: Float) {
+                if (!::player.isInitialized || !isSpeedAvailable(isTrailer = isTrailer, isLive = isLive())) return
+                val nearest = SPEEDS.minByOrNull { abs(it - requestedSpeed) } ?: return
+                applySpeed(nearest)
+                updateMediaSessionState()
+            }
             override fun onStop() { finish() }
         })
-        val title = intent.getStringExtra("name").orEmpty()
-        if (title.isNotBlank()) {
-            session.setMetadata(
-                android.media.MediaMetadata.Builder()
-                    .putString(android.media.MediaMetadata.METADATA_KEY_TITLE, title)
-                    .build()
-            )
-        }
         session.isActive = true
         mediaSession = session
+        updateMediaSessionMetadata(0L)
         updateMediaSessionState()
+    }
+
+    private fun updateMediaSessionMetadata(durationMs: Long) {
+        val session = mediaSession ?: return
+        val title = intent.getStringExtra("name").orEmpty()
+        val builder = android.media.MediaMetadata.Builder()
+        if (title.isNotBlank()) builder.putString(android.media.MediaMetadata.METADATA_KEY_TITLE, title)
+        if (durationMs > 0 && (!::player.isInitialized || !player.isCurrentMediaItemLive)) {
+            sessionDurationMs = durationMs
+            builder.putLong(android.media.MediaMetadata.METADATA_KEY_DURATION, durationMs)
+        }
+        session.setMetadata(builder.build())
     }
 
     private fun updateMediaSessionState() {
@@ -1800,13 +1859,18 @@ class PlayerActivity : Screen() {
                 else android.media.session.PlaybackState.STATE_PAUSED
             else -> android.media.session.PlaybackState.STATE_STOPPED
         }
-        val actions = android.media.session.PlaybackState.ACTION_PLAY or
+        var actions = android.media.session.PlaybackState.ACTION_PLAY or
             android.media.session.PlaybackState.ACTION_PAUSE or
             android.media.session.PlaybackState.ACTION_PLAY_PAUSE or
             android.media.session.PlaybackState.ACTION_SEEK_TO or
             android.media.session.PlaybackState.ACTION_FAST_FORWARD or
             android.media.session.PlaybackState.ACTION_REWIND or
+            android.media.session.PlaybackState.ACTION_SKIP_TO_NEXT or
+            android.media.session.PlaybackState.ACTION_SKIP_TO_PREVIOUS or
             android.media.session.PlaybackState.ACTION_STOP
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            actions = actions or android.media.session.PlaybackState.ACTION_SET_PLAYBACK_SPEED
+        }
         session.setPlaybackState(
             android.media.session.PlaybackState.Builder()
                 .setActions(actions)
@@ -2649,7 +2713,7 @@ class PlayerActivity : Screen() {
             optionsLeft.text = if (live || duration <= 0) "" else "−${clock((duration - position).coerceAtLeast(0))}"
         }
         val remaining = (duration - position).coerceAtLeast(0)
-        val end = if (duration > 0) SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(System.currentTimeMillis() + (remaining / player.playbackParameters.speed).toLong())) else null
+        val end = if (duration > 0) endsFormat.format(Date(System.currentTimeMillis() + (remaining / player.playbackParameters.speed).toLong())) else null
         if (started) {
             pauseFacts.text = playerPauseFacts(subtitle.text.toString(), end, isTrailer, live, getString(R.string.player_ends_at))
             pauseFacts.visibility = if (pauseFacts.text.isEmpty()) View.GONE else View.VISIBLE
@@ -3755,7 +3819,7 @@ private class SeekBar(context: Context) : View(context) {
     private var pulseFraction = 0.5f
     private var pulseAnimator: android.animation.ValueAnimator? = null
 
-    init { setLayerType(LAYER_TYPE_SOFTWARE, null) }
+    init { if (android.os.Build.VERSION.SDK_INT < 28) setLayerType(LAYER_TYPE_SOFTWARE, null) }
 
     private fun startPulse() {
         if (pulseAnimator?.isRunning == true) return

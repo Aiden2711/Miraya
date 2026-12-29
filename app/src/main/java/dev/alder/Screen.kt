@@ -131,13 +131,17 @@ abstract class Screen : Activity() {
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
-        if (Http.saved != null) return
+        if (!cacheInitialized.compareAndSet(false, true)) return
         // Pictures load many at a time from a few hosts: keep enough connections open to reuse (Android keeps 5).
         System.setProperty("http.maxConnections", "16")
-        // Disk cache for pictures (and anything else whose server allows caching), and last time's answers.
-        android.net.http.HttpResponseCache.install(java.io.File(cacheDir, "http"), 250L * 1024 * 1024)
-        Http.saved = java.io.File(cacheDir, "answers")
         Http.userAgent = "Alder/${Updates.mine(this)} (Android ${android.os.Build.VERSION.RELEASE}; ${android.os.Build.MODEL})"
+        // Set directory path immediately so early cache reads never race, then install HttpResponseCache & trim off-thread.
+        val appCacheDir = cacheDir
+        Http.saved = java.io.File(appCacheDir, "answers")
+        pool.execute {
+            runCatching { android.net.http.HttpResponseCache.install(java.io.File(appCacheDir, "http"), 250L * 1024 * 1024) }
+            Http.trimCache()
+        }
     }
 
     override fun onDestroy() {
@@ -330,7 +334,11 @@ abstract class Screen : Activity() {
      *  their curve, rather than a flat bar that stops short of them and reads as a stray line. */
     private inner class Highlight(private val radius: Float) : Drawable() {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = GLASS_HIGHLIGHT }
-        override fun draw(canvas: Canvas) = canvas.drawPath(highlight(RectF(bounds), radius), paint)
+        private var cachedPath = Path()
+        override fun onBoundsChange(bounds: Rect) {
+            cachedPath = highlight(RectF(bounds), radius)
+        }
+        override fun draw(canvas: Canvas) = canvas.drawPath(cachedPath, paint)
         override fun setAlpha(alpha: Int) {}
         override fun setColorFilter(colorFilter: ColorFilter?) {}
         @Deprecated("Drawable API") override fun getOpacity() = PixelFormat.TRANSLUCENT
@@ -848,12 +856,18 @@ abstract class Screen : Activity() {
         private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = GLASS_EDGE; style = Paint.Style.STROKE; strokeWidth = dp(1).toFloat() }
         private val shine = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = GLASS_HIGHLIGHT }
         private val path = Path()
+        private var highlightPath = Path()
         private val at = IntArray(2)
         private val art = IntArray(2)
 
-        override fun draw(canvas: Canvas) {
+        override fun onBoundsChange(bounds: Rect) {
+            val rect = RectF(bounds)
             path.reset()
-            path.addRoundRect(RectF(bounds), radius, radius, Path.Direction.CW)
+            path.addRoundRect(rect, radius, radius, Path.Direction.CW)
+            highlightPath = highlight(rect, radius)
+        }
+
+        override fun draw(canvas: Canvas) {
             val d = behind.drawable
             frosted(d, keepPrevious)?.let { f ->
                 canvas.save()
@@ -873,7 +887,7 @@ abstract class Screen : Activity() {
             }
             canvas.drawPath(path, tint)
             canvas.drawPath(path, edge)
-            canvas.drawPath(highlight(RectF(bounds), radius), shine)
+            canvas.drawPath(highlightPath, shine)
         }
 
         override fun setAlpha(alpha: Int) {}
@@ -1343,6 +1357,7 @@ abstract class Screen : Activity() {
         const val CHIP_FOCUSED = 0xFF4C4136.toInt()
         const val PROGRESS_TRACK = 0x9938322C.toInt() // visible over both light and dark poster art without a scrim
         internal val pool = Executors.newFixedThreadPool(6)
+        private val cacheInitialized = java.util.concurrent.atomic.AtomicBoolean(false)
     }
 }
 
