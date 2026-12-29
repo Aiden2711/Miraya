@@ -12,13 +12,29 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "dev.alder"
+        applicationId = "dev.mirto"
         minSdk = 23
         targetSdk = 36
         versionCode = 8
-        versionName = "1.4"
-        // TVs are ARM; the x86 builds of ffmpeg's native code would only add size.
-        ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
+        versionName = "1.4-mirto.0"
+        // Fire TV Stick 4K Max (2nd Gen, AFTKRT) runs 32-bit armeabi-v7a userspace; drop dead arm64 binaries.
+        ndk { abiFilters += listOf("armeabi-v7a") }
+    }
+
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
+    packaging {
+        resources {
+            excludes += listOf(
+                "DebugProbesKt.bin",
+                "META-INF/*.version",
+                "META-INF/*_LICENSE.txt",
+                "META-INF/NUVIO_ENGINE_THIRD_PARTY_NOTICES.md",
+            )
+        }
     }
 
     // Release key lives outside the repo; keystore.properties (git-ignored) points at it. Without that file

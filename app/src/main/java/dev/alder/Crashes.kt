@@ -56,8 +56,8 @@ internal object Crashes {
         c.getSharedPreferences("app", Context.MODE_PRIVATE).edit().putLong("crashSent", lastTime(c)).apply()
     }
 
-    // The crash worker (crash-worker/README.md). Empty hides Send report.
-    private const val ENDPOINT = "https://alder-crash.alder-tv.workers.dev/"
+    // Mirto keeps crash reports local only (no upstream Alder crash reporting).
+    private const val ENDPOINT = ""
 
     /** Version, build, Android and device: enough to repeat a report, and nothing about the viewer. */
     fun describe(c: Context): String {

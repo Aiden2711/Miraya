@@ -2,7 +2,7 @@
 <resources>
     <string name="card_watched">Watched</string>
     <string name="card_progress">%1$d%% watched</string>
-    <string name="app_name" translatable="false">Alder</string>
+    <string name="app_name" translatable="false">Mirto</string>
 
     <!-- Shared -->
     <string name="action_ok">OK</string>
