@@ -15,8 +15,8 @@ android {
         applicationId = "dev.mirto"
         minSdk = 23
         targetSdk = 36
-        versionCode = 12
-        versionName = "1.4-mirto.3"
+        versionCode = 13
+        versionName = "1.4-miraya.4"
         // Fire TV Stick 4K Max (2nd Gen, AFTKRT) runs 32-bit armeabi-v7a userspace; drop dead arm64 binaries.
         // Pass -Pemu to build an x86 APK for the local Android TV emulator.
         ndk { abiFilters += if (project.hasProperty("emu")) listOf("x86") else listOf("armeabi-v7a") }
