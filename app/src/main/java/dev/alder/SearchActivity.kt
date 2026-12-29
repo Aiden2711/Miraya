@@ -71,12 +71,13 @@ internal fun searchFieldEnter(focused: Boolean, keyCode: Int, action: Int, noMod
         (action == KeyEvent.ACTION_DOWN || action == KeyEvent.ACTION_UP)
 
 
-/** House Lights search: remote keyboard on the left, focused title and poster rows on the right. */
+/** House Lights search: native TV keyboard and voice input on the left, focused title and poster rows on the right. */
 class SearchActivity : Screen() {
     private lateinit var art: ImageView
     private lateinit var artBack: ImageView
     private lateinit var input: EditText
     private lateinit var clearSearch: View
+    private var micButton: View? = null
     private lateinit var resultCount: TextView
     private lateinit var recentBox: LinearLayout
     private lateinit var results: LinearLayout
@@ -87,22 +88,15 @@ class SearchActivity : Screen() {
     private lateinit var heroFacts: TextView
     private lateinit var heroAbout: TextView
     private lateinit var heroRatings: LinearLayout
-    private lateinit var keyboard: LinearLayout
     private lateinit var field: LinearLayout
     private lateinit var headerBar: View
     private lateinit var nav: LinearLayout
     private var navTabIds = emptyList<String>()
-    private val characterKeys = mutableListOf<TextView>()
-    private val rightEdgeKeys = mutableSetOf<View>()
     private val cards = mutableListOf<MediaCardView>()
-    private var firstKey: View? = null
-    private var lastKey: View? = null
-    private var lastKeyboardFocus: View? = null
     private var firstResult: View? = null
     private var resultsAction: View? = null
     private var focused: Meta? = null
     private var rendered: String? = null // [searchRenderKey] of what's on screen
-    private var numeric = false
     private var request = 0
     private var userMovedFocus = false
     private val searchTasks = mutableListOf<Future<*>>()
@@ -149,19 +143,14 @@ class SearchActivity : Screen() {
             setTextColor(TEXT)
             textSize = BODY
             setSingleLine()
-            imeOptions = EditorInfo.IME_ACTION_SEARCH
-            showSoftInputOnFocus = false
+            imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            showSoftInputOnFocus = true
             background = null
             setPadding(dp(10), 0, dp(5), 0)
             setSelectAllOnFocus(false)
+            setOnClickListener { showIme() }
         }
-        // The field's own caret shows only while it has focus, and focus lives on our keys: a tungsten bar after the
-        // last letter stands in for it.
-        val inputBox = FrameLayout(this)
-        inputBox.addView(input, FrameLayout.LayoutParams(-1, -1))
-        cursor = View(this).apply { setBackgroundColor(TUNGSTEN) }
-        inputBox.addView(cursor, FrameLayout.LayoutParams(dp(1), dp(15), Gravity.CENTER_VERTICAL))
-        field.addView(inputBox, LinearLayout.LayoutParams(0, dp(34), 1f))
+        field.addView(input, LinearLayout.LayoutParams(0, dp(34), 1f))
         resultCount = text("", SMALL, color = TEXT_3)
         field.addView(resultCount)
         val clear = ImageView(this).apply {
@@ -175,32 +164,42 @@ class SearchActivity : Screen() {
                 input.setText("")
                 main.removeCallbacks(typed)
                 search(false)
-                firstKey?.requestFocus()
+                input.requestFocus()
             }
         }
         field.addView(clear, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginStart = dp(4) })
         clearSearch = clear
+        if (SpeechRecognizer.isRecognitionAvailable(this)) {
+            val mic = ImageView(this).apply {
+                id = View.generateViewId()
+                setImageResource(R.drawable.ic_mic)
+                imageTintList = ColorStateList.valueOf(TEXT_2)
+                setPadding(dp(4), dp(4), dp(4), dp(4))
+                contentDescription = getString(R.string.nav_search)
+                rowFocus(11)
+                setOnClickListener {
+                    hideIme()
+                    runCatching {
+                        startActivityForResult(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        }, VOICE_REQUEST)
+                    }
+                }
+            }
+            field.addView(mic, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginStart = dp(4) })
+            micButton = mic
+        }
         val fieldRest = glassOver(field, 17, shade = FROST_DENSE)
         val fieldFocused = glass(17, focused = true)
         field.background = fieldRest
         input.setOnFocusChangeListener { _, has ->
             field.background = if (has) fieldFocused else fieldRest
-            placeCursor()
-            if (!has) {
-                (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(input.windowToken, 0)
-            }
+            if (!has) hideIme()
         }
         root.addView(field, FrameLayout.LayoutParams(dp(284), dp(34)).apply { leftMargin = dp(PAD); topMargin = dp(88) })
 
-        keyboard = column(Gravity.START).apply {
-            setPadding(dp(10), dp(10), dp(10), dp(10))
-            background = glassOver(this, 14, shade = FROST_DENSE)
-        }
-        buildKeyboard()
-        root.addView(keyboard, FrameLayout.LayoutParams(dp(284), dp(190)).apply { leftMargin = dp(PAD); topMargin = dp(134) })
-
         recentBox = column(Gravity.START).apply { clipChildren = false; clipToPadding = false }
-        root.addView(recentBox, FrameLayout.LayoutParams(dp(284), -2).apply { leftMargin = dp(PAD); topMargin = dp(345) })
+        root.addView(recentBox, FrameLayout.LayoutParams(dp(284), -2).apply { leftMargin = dp(PAD); topMargin = dp(138) })
         showRecent()
 
         heroLogo = ImageView(this).apply {
@@ -243,16 +242,12 @@ class SearchActivity : Screen() {
         setContentView(root)
         root.viewTreeObserver.addOnGlobalFocusChangeListener { _, _ ->
             userMovedFocus = true
-            lastKey?.let { key ->
-                if (!key.hasFocus()) updateKeyStyle(key, false)
-            }
         }
 
         input.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
-                placeCursor()
                 clear.visibility = if (s.isNullOrEmpty()) View.GONE else View.VISIBLE
                 ++request
                 searchTasks.forEach { it.cancel(true) }
@@ -262,22 +257,24 @@ class SearchActivity : Screen() {
             }
         })
         input.setOnEditorActionListener { _, _, _ ->
+            hideIme()
             main.removeCallbacks(typed)
             search(true)
             true
         }
-        // Our keyboard first: the field never takes focus on opening, so the Android keyboard stays shut until the keyboard key.
-        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
-        firstKey?.post { firstKey?.requestFocus() }
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN)
+        input.post { input.requestFocus() }
         search(false)
     }
 
-    private lateinit var cursor: View
+    private fun showIme() {
+        (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager)
+            .showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
+    }
 
-    private fun placeCursor() {
-        val empty = input.text.isNullOrEmpty()
-        cursor.visibility = if (empty || input.hasFocus()) View.GONE else View.VISIBLE
-        cursor.translationX = input.paddingStart + input.paint.measureText(input.text.toString())
+    private fun hideIme() {
+        (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager)
+            .hideSoftInputFromWindow(input.windowToken, 0)
     }
 
     override fun onResume() {
@@ -378,7 +375,7 @@ class SearchActivity : Screen() {
             "shows" to ("Shows" to getString(R.string.tab_shows)),
             "movies" to ("Movies" to getString(R.string.tab_movies)),
             "live" to ("Live" to getString(R.string.tab_live)),
-            "library" to ("My Alder" to getString(R.string.tab_my_list)),
+            "library" to ("My Mirto" to getString(R.string.tab_my_list)),
         )
         val visible = orderTabs(Settings.tabOrder(this), tabsFor(catalogTypes)).filter { Settings.tabShown(this, it) }
         val ids = listOf("home") + visible
@@ -408,95 +405,6 @@ class SearchActivity : Screen() {
         if (focusedId != null) nav.getChildAt(ids.indexOf(focusedId) + 1).requestFocus()
     }
 
-    private fun buildKeyboard() {
-        val letterRows = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
-        val letters = letterRows.joinToString("")
-        val rows = mutableListOf<List<View>>()
-        letterRows.forEach { rowLetters ->
-            val row = keyRow()
-            val built = mutableListOf<View>()
-            rowLetters.forEachIndexed { column, letter ->
-                val index = characterKeys.size
-                val key = key(letter.toString(), row, 1, column == rowLetters.lastIndex) {
-                    append(characterKeys[index].text.toString())
-                }
-                characterKeys += key
-                built += key
-            }
-            rows += built
-        }
-        val controls = keyRow()
-        val mode = key("123", controls, 3, false) {
-            numeric = !numeric
-            val symbols = "1234567890@#$%&*()!?.,:/+"
-            characterKeys.forEachIndexed { index, view ->
-                view.text = if (numeric) symbols.getOrNull(index)?.toString() ?: "·" else letters[index].toString()
-            }
-            modeLabel?.text = if (numeric) "ABC" else "123"
-        }
-        modeLabel = mode
-        val hyphen = key("−", controls, 2, false) { append("-") }
-        val backspace = key("⌫", controls, 5, true) { delete() }
-        rows += listOf(mode, hyphen, backspace)
-
-        val last = keyRow()
-        val speechAvailable = SpeechRecognizer.isRecognitionAvailable(this)
-        val space = key(getString(R.string.search_space).uppercase(), last, if (speechAvailable) 8 else 10, !speechAvailable) { append(" ") }
-        if (speechAvailable) {
-            val mic = ImageView(this).apply {
-                id = View.generateViewId()
-                setImageResource(R.drawable.ic_mic)
-                imageTintList = ColorStateList.valueOf(TEXT_2)
-                scaleType = ImageView.ScaleType.CENTER
-                isFocusable = true
-                contentDescription = getString(R.string.nav_search)
-                setOnFocusChangeListener { v, has ->
-                    if (has) lastKeyboardFocus = v
-                    updateKeyStyle(v, has)
-                    imageTintList = ColorStateList.valueOf(if (has) TEXT else TEXT_2)
-                }
-                setOnClickListener {
-                    runCatching {
-                        startActivityForResult(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                        }, VOICE_REQUEST)
-                    }
-                }
-            }
-            rightEdgeKeys += mic
-            last.addView(mic, LinearLayout.LayoutParams(dp(49), -1).apply { marginStart = dp(3) })
-            rows += listOf(space, mic)
-        } else {
-            rows += listOf(space)
-        }
-
-        val r0 = rows[0]
-        val r1 = rows[1]
-        val r2 = rows[2]
-        val r3 = rows[3]
-        val r4 = rows[4]
-        r0.forEachIndexed { i, v ->
-            v.nextFocusUpId = input.id
-            v.nextFocusDownId = r1[(i * r1.size) / r0.size].id
-        }
-        r1.forEachIndexed { i, v ->
-            v.nextFocusUpId = r0[(i * r0.size + r1.size / 2) / r1.size].id
-            v.nextFocusDownId = r2[(i - 1).coerceIn(0, r2.lastIndex)].id
-        }
-        r2.forEachIndexed { i, v ->
-            v.nextFocusUpId = r1[(i + 1).coerceIn(0, r1.lastIndex)].id
-            v.nextFocusDownId = r3[when { i <= 1 -> 0; i <= 3 -> 1; else -> 2 }].id
-        }
-        r3[0].nextFocusUpId = r2[0].id
-        r3[1].nextFocusUpId = r2[2].id
-        r3[2].nextFocusUpId = r2[5].id
-        r3.forEachIndexed { i, v ->
-            v.nextFocusDownId = if (r4.size > 1 && i == 2) r4[1].id else r4[0].id
-        }
-        r4[0].nextFocusUpId = r3[1].id
-        if (r4.size > 1) r4[1].nextFocusUpId = r3[2].id
-    }
-
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == VOICE_REQUEST && resultCode == RESULT_OK) {
@@ -508,59 +416,10 @@ class SearchActivity : Screen() {
         }
     }
 
-    private var modeLabel: TextView? = null
-
-    private fun keyRow() = LinearLayout(this).apply {
-        gravity = Gravity.CENTER
-        keyboard.addView(this, LinearLayout.LayoutParams(-1, dp(30)).apply { if (keyboard.childCount > 0) topMargin = dp(4) })
-    }
-
-    private fun updateKeyStyle(view: View, has: Boolean) {
-        view.background = if (has) rounded(GLASS_FOCUSED, 7) else null
-        if (view is TextView) view.setTextColor(if (has) TEXT else TEXT_2)
-    }
-
-    private fun key(label: String, row: LinearLayout, span: Int, rightEdge: Boolean, click: () -> Unit): TextView {
-        val view = text(label, if (label.length > 1) SMALL else BODY, color = TEXT_2).apply {
-            id = View.generateViewId()
-            gravity = Gravity.CENTER
-            isFocusable = true
-        }
-        view.setOnFocusChangeListener { v, has ->
-            if (has) lastKeyboardFocus = view
-            updateKeyStyle(v, has)
-        }
-        view.setOnClickListener {
-            val previous = lastKey
-            lastKey = view
-            if (previous != null && previous !== view && !previous.hasFocus()) updateKeyStyle(previous, false)
-            click()
-        }
-        row.addView(view, LinearLayout.LayoutParams(dp(23 * span + 3 * (span - 1)), -1).apply {
-            if (row.childCount > 0) marginStart = dp(3)
-        })
-        if (firstKey == null) firstKey = view
-        if (rightEdge) rightEdgeKeys += view
-        return view
-    }
-
-    private fun append(value: String) {
-        val at = input.selectionStart.coerceIn(0, input.length())
-        input.text.insert(at, value)
-        input.setSelection(at + value.length)
-    }
-
-    private fun delete() {
-        val at = input.selectionStart.coerceIn(0, input.length())
-        if (at > 0) {
-            input.text.delete(at - 1, at)
-            input.setSelection(at - 1)
-        }
-    }
-
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (::input.isInitialized && searchFieldEnter(currentFocus === input, event.keyCode, event.action, event.hasNoModifiers())) {
             if (event.action == KeyEvent.ACTION_UP) {
+                hideIme()
                 main.removeCallbacks(typed)
                 search(true)
             }
@@ -568,29 +427,48 @@ class SearchActivity : Screen() {
         }
         if (event.action == KeyEvent.ACTION_DOWN) {
             val focus = currentFocus
+            val mic = micButton
             if (event.keyCode == KeyEvent.KEYCODE_BACK &&
-                (resultsScroll.hasFocus() || recentBox.hasFocus() || headerBar.hasFocus() || input.hasFocus() || clearSearch.hasFocus())) {
-                if ((lastKeyboardFocus ?: firstKey)?.requestFocus() == true) return true
+                (resultsScroll.hasFocus() || recentBox.hasFocus() || headerBar.hasFocus() || focus === clearSearch || (mic != null && focus === mic))) {
+                if (input.requestFocus()) return true
             }
-            if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && focus === input && clearSearch.visibility == View.VISIBLE && clearSearch.requestFocus()) return true
-            if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && focus === clearSearch && input.requestFocus()) return true
-            if (event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN && (focus === input || focus === clearSearch)) {
-                if ((lastKeyboardFocus ?: firstKey)?.requestFocus() == true) return true
-            }
-            if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && focus in rightEdgeKeys) {
-                if ((firstResult ?: resultsAction)?.requestFocus() == true) return true
-            }
-            if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && cards.any { it === focus }) {
-                if (firstResult === focus || cards.indexOfFirst { it === focus } == 0) {
-                    if ((lastKeyboardFocus ?: firstKey)?.requestFocus() == true) return true
+            if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                when {
+                    focus === input -> {
+                        val next = when {
+                            clearSearch.visibility == View.VISIBLE -> clearSearch
+                            mic != null -> mic
+                            else -> firstResult ?: resultsAction
+                        }
+                        if (next?.requestFocus() == true) return true
+                    }
+                    focus === clearSearch -> {
+                        val next = mic ?: firstResult ?: resultsAction
+                        if (next?.requestFocus() == true) return true
+                    }
+                    mic != null && focus === mic -> {
+                        if ((firstResult ?: resultsAction)?.requestFocus() == true) return true
+                    }
                 }
             }
-            if (event.keyCode == KeyEvent.KEYCODE_DEL) { delete(); return true }
-            if (event.keyCode == KeyEvent.KEYCODE_SPACE) { append(" "); return true }
-            val char = event.unicodeChar.takeIf { it in 32..126 }?.toChar()
-            if (char != null && !event.isCtrlPressed && !event.isAltPressed) {
-                append(char.toString())
-                return true
+            if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+                when {
+                    mic != null && focus === mic -> {
+                        val prev = if (clearSearch.visibility == View.VISIBLE) clearSearch else input
+                        if (prev.requestFocus()) return true
+                    }
+                    focus === clearSearch -> {
+                        if (input.requestFocus()) return true
+                    }
+                    cards.any { it === focus } && (firstResult === focus || cards.indexOfFirst { it === focus } == 0) -> {
+                        if (input.requestFocus()) return true
+                    }
+                }
+            }
+            if (event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN && (focus === input || focus === clearSearch || (mic != null && focus === mic))) {
+                hideIme()
+                if (recentBox.childCount > 0 && recentBox.requestFocus()) return true
+                if ((firstResult ?: resultsAction)?.requestFocus() == true) return true
             }
         }
         return super.dispatchKeyEvent(event)
@@ -611,7 +489,7 @@ class SearchActivity : Screen() {
         recentBox.removeAllViews()
         val values = recent().take(RECENT)
         if (values.isEmpty()) {
-            if (restoreFocus) (lastKeyboardFocus ?: firstKey)?.requestFocus()
+            if (restoreFocus) input.requestFocus()
             return
         }
         recentBox.addView(caps(R.string.search_recent, TEXT_3), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
@@ -650,7 +528,7 @@ class SearchActivity : Screen() {
         }
         recentBox.addView(text(R.string.search_hold_to_remove, SMALL, color = TEXT_3),
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
-        if (restoreFocus) (firstChip ?: lastKeyboardFocus ?: firstKey)?.requestFocus()
+        if (restoreFocus) (firstChip ?: input)?.requestFocus()
     }
 
     private fun resetBackdrop() {
@@ -680,11 +558,11 @@ class SearchActivity : Screen() {
                 input.setText("")
                 main.removeCallbacks(typed)
                 search(false)
-                firstKey?.requestFocus()
+                input.requestFocus()
             }
             setOnKeyListener { _, code, event ->
                 if (event.action == KeyEvent.ACTION_DOWN && code == KeyEvent.KEYCODE_DPAD_LEFT)
-                    (lastKeyboardFocus ?: firstKey)?.requestFocus() == true
+                    input.requestFocus()
                 else false
             }
         }
@@ -703,7 +581,7 @@ class SearchActivity : Screen() {
         val btn = card.getChildAt(1)?.apply {
             setOnKeyListener { _, code, event ->
                 if (event.action == KeyEvent.ACTION_DOWN && code == KeyEvent.KEYCODE_DPAD_LEFT)
-                    (lastKeyboardFocus ?: firstKey)?.requestFocus() == true
+                    input.requestFocus()
                 else false
             }
         }
@@ -921,7 +799,7 @@ class SearchActivity : Screen() {
             }
             if (firstInRow) setOnKeyListener { _, code, event ->
                 if (event.action == KeyEvent.ACTION_DOWN && code == KeyEvent.KEYCODE_DPAD_LEFT)
-                    (lastKeyboardFocus ?: firstKey)?.requestFocus() == true
+                    input.requestFocus()
                 else false
             }
         }

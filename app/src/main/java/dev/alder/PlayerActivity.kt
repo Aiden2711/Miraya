@@ -1780,10 +1780,22 @@ class PlayerActivity : Screen() {
 
     private fun setupMediaSession() {
         val session = android.media.session.MediaSession(this, "MirtoPlayer")
+        @Suppress("DEPRECATION")
+        session.setFlags(
+            android.media.session.MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or
+                android.media.session.MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS
+        )
         session.setCallback(object : android.media.session.MediaSession.Callback() {
-            override fun onPlay() { if (::player.isInitialized) player.play() }
-            override fun onPause() { if (::player.isInitialized) player.pause() }
+            override fun onPlay() {
+                android.util.Log.i("Mirto", "MediaSession onPlay")
+                if (::player.isInitialized) player.play()
+            }
+            override fun onPause() {
+                android.util.Log.i("Mirto", "MediaSession onPause")
+                if (::player.isInitialized) player.pause()
+            }
             override fun onFastForward() {
+                android.util.Log.i("Mirto", "MediaSession onFastForward")
                 if (::player.isInitialized && started) {
                     showControls(bar)
                     scrub(SKIP)
@@ -1791,6 +1803,7 @@ class PlayerActivity : Screen() {
                 }
             }
             override fun onRewind() {
+                android.util.Log.i("Mirto", "MediaSession onRewind")
                 if (::player.isInitialized && started) {
                     showControls(bar)
                     scrub(-SKIP)
@@ -1798,12 +1811,18 @@ class PlayerActivity : Screen() {
                 }
             }
             override fun onSeekTo(pos: Long) {
-                if (::player.isInitialized && started && canSeek()) {
-                    player.seekTo(pos.coerceAtLeast(0L))
-                    updateMediaSessionState()
-                }
+                if (!::player.isInitialized || !started || !canSeek()) return
+                val duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 }
+                val target = if (duration != null) pos.coerceIn(0L, duration) else pos.coerceAtLeast(0L)
+                android.util.Log.i("Mirto", "MediaSession onSeekTo: requested=$pos target=$target")
+                showControls(bar)
+                player.seekTo(target)
+                updateProgress()
+                if (player.playbackState == Player.STATE_ENDED) player.play()
+                updateMediaSessionState(target)
             }
             override fun onSkipToNext() {
+                android.util.Log.i("Mirto", "MediaSession onSkipToNext")
                 if (!::player.isInitialized || !started) return
                 if (skip.visibility == View.VISIBLE) {
                     (skip.tag as? IntroSegment)?.takeIf { canSeek() }?.let { player.seekTo(it.endMs) }
@@ -1814,17 +1833,21 @@ class PlayerActivity : Screen() {
                 } else if (markers.size > 1 && canSeek()) {
                     TimelineMarkers.findNext(markers, player.currentPosition)?.let {
                         player.seekTo(it.timeMs)
-                        updateMediaSessionState()
+                        updateMediaSessionState(it.timeMs)
                     }
                 }
             }
             override fun onSkipToPrevious() {
                 if (!::player.isInitialized || !started || !canSeek()) return
-                val target = if (markers.size > 1) TimelineMarkers.findPrev(markers, player.currentPosition)?.timeMs ?: 0L else 0L
-                player.seekTo(target)
-                updateMediaSessionState()
+                android.util.Log.i("Mirto", "MediaSession onSkipToPrevious -> restart 0")
+                showControls(bar)
+                player.seekTo(0L)
+                updateProgress()
+                if (player.playbackState == Player.STATE_ENDED) player.play()
+                updateMediaSessionState(0L)
             }
             override fun onSetPlaybackSpeed(requestedSpeed: Float) {
+                android.util.Log.i("Mirto", "MediaSession onSetPlaybackSpeed: $requestedSpeed")
                 if (!::player.isInitialized || !isSpeedAvailable(isTrailer = isTrailer, isLive = isLive())) return
                 val nearest = SPEEDS.minByOrNull { abs(it - requestedSpeed) } ?: return
                 applySpeed(nearest)
@@ -1850,7 +1873,7 @@ class PlayerActivity : Screen() {
         session.setMetadata(builder.build())
     }
 
-    private fun updateMediaSessionState() {
+    private fun updateMediaSessionState(positionMs: Long? = null) {
         val session = mediaSession ?: return
         if (!::player.isInitialized) return
         val state = when (player.playbackState) {
@@ -1871,10 +1894,12 @@ class PlayerActivity : Screen() {
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             actions = actions or android.media.session.PlaybackState.ACTION_SET_PLAYBACK_SPEED
         }
+        val pos = (positionMs ?: player.currentPosition).coerceAtLeast(0L)
+        val playbackSpeed = if (state == android.media.session.PlaybackState.STATE_PLAYING) speed else 0f
         session.setPlaybackState(
             android.media.session.PlaybackState.Builder()
                 .setActions(actions)
-                .setState(state, player.currentPosition.coerceAtLeast(0L), speed)
+                .setState(state, pos, playbackSpeed)
                 .build()
         )
     }

@@ -3,10 +3,12 @@
     android:height="512dp"
     android:viewportWidth="512"
     android:viewportHeight="512">
+    <!-- Mirto geometric "M" mark in warm alabaster -->
     <path
         android:fillColor="#F3EEE6"
-        android:pathData="M 217 104 Q 220 97 226 97 L 263 97 Q 269 97 272 104 L 407 389 Q 411 398 402 398 L 335 398 Q 331 398 328 391 L 228 182 L 205 233 Q 203 238 196 238 L 168 238 Q 161 238 165 230 Z" />
+        android:pathData="M 102 384 L 102 128 Q 102 116 114 116 L 156 116 Q 165 116 171 124 L 256 238 L 341 124 Q 347 116 356 116 L 398 116 Q 410 116 410 128 L 410 384 Q 410 396 398 396 L 362 396 Q 350 396 350 384 L 350 218 L 266 326 Q 256 338 246 326 L 162 218 L 162 384 Q 162 396 150 396 L 114 396 Q 102 396 102 384 Z" />
+    <!-- Tungsten play accent nestled cleanly below the center chevron -->
     <path
         android:fillColor="#F3D9B1"
-        android:pathData="M 109 270 Q 109 262 116 266 L 188 308 Q 196 313 188 318 L 116 360 Q 109 364 109 356 Z" />
+        android:pathData="M 228 342 Q 228 334 235 338 L 291 370 Q 298 374 291 378 L 235 410 Q 228 414 228 406 Z" />
 </vector>

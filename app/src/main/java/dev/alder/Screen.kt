@@ -134,7 +134,7 @@ abstract class Screen : Activity() {
         if (!cacheInitialized.compareAndSet(false, true)) return
         // Pictures load many at a time from a few hosts: keep enough connections open to reuse (Android keeps 5).
         System.setProperty("http.maxConnections", "16")
-        Http.userAgent = "Alder/${Updates.mine(this)} (Android ${android.os.Build.VERSION.RELEASE}; ${android.os.Build.MODEL})"
+        Http.userAgent = "Mirto/${Updates.mine(this)} (Android ${android.os.Build.VERSION.RELEASE}; ${android.os.Build.MODEL})"
         // Set directory path immediately so early cache reads never race, then install HttpResponseCache & trim off-thread.
         val appCacheDir = cacheDir
         Http.saved = java.io.File(appCacheDir, "answers")
@@ -597,12 +597,12 @@ abstract class Screen : Activity() {
     /** A hairline under a list row. */
     protected fun divider() = View(this).apply { setBackgroundColor(GLASS_EDGE) }
 
-    /** Alder's mark beside the serif "Alder": top left of the picker and sign-in, and Settings › About. */
+    /** Mirto's mark beside the serif "Mirto": top left of the picker and sign-in, and Settings › About. */
     protected fun brand(size: Float = WORDMARK) = LinearLayout(this).apply {
         gravity = Gravity.CENTER_VERTICAL
         val mark = (size * 1.3f).toInt() // the mark's art fills about two thirds of its square
         addView(ImageView(context).apply { setImageResource(R.drawable.ic_alder_mark) }, LinearLayout.LayoutParams(dp(mark), dp(mark)))
-        addView(text("Alder", size, serif = true).onArt(), wrap().apply { marginStart = dp(4) })
+        addView(text("Mirto", size, serif = true).onArt(), wrap().apply { marginStart = dp(4) })
     }
 
     /** The source's tag beside a rating ("IMDb", "Letterboxd"), as tall as the letters. */
