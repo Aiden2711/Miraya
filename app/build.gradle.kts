@@ -12,7 +12,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "dev.mirto"
+        applicationId = "dev.miraya"
         minSdk = 23
         targetSdk = 36
         versionCode = 13

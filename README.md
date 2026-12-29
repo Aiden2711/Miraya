@@ -25,7 +25,7 @@ It keeps Alder's quiet *House Lights* interface (`#0E0C0A` obsidian, `#F3EEE6` a
 
 ## Why Miraya?
 
-| Area | Upstream Alder (`dev.alder`) | Miraya (`dev.mirto`) |
+| Area | Upstream Alder (`dev.alder`) | Miraya (`dev.miraya`) |
 | :--- | :--- | :--- |
 | **Package & Size** | `24.02 MB` (32-bit + 64-bit) | **`12.04 MB`** (`armeabi-v7a` only, **-49.9%**), installs side-by-side |
 | **4K DV Playback Memory** | ~300 MB PSS / 134 MB buffer cliff | **`223.9 MB` PSS (-25%)**, **`-67%` native heap**, **`-73%` views** |
