@@ -5,6 +5,6 @@
         <color android:color="#FF0E0C0A" />
     </background>
     <foreground>
-        <inset android:drawable="@drawable/logo_foreground" android:inset="14%" />
+        <inset android:drawable="@drawable/logo_foreground" android:inset="12%" />
     </foreground>
 </adaptive-icon>

@@ -3,12 +3,24 @@
     android:height="512dp"
     android:viewportWidth="512"
     android:viewportHeight="512">
-    <!-- Mirto geometric "M" mark in warm alabaster -->
+    <!-- La Atalaya de Nijar: stout tapered stone watchtower body -->
     <path
         android:fillColor="#F3EEE6"
-        android:pathData="M 102 384 L 102 128 Q 102 116 114 116 L 156 116 Q 165 116 171 124 L 256 238 L 341 124 Q 347 116 356 116 L 398 116 Q 410 116 410 128 L 410 384 Q 410 396 398 396 L 362 396 Q 350 396 350 384 L 350 218 L 266 326 Q 256 338 246 326 L 162 218 L 162 384 Q 162 396 150 396 L 114 396 Q 102 396 102 384 Z" />
-    <!-- Tungsten play accent nestled cleanly below the center chevron -->
+        android:pathData="M 156 124 Q 256 88 356 124 L 386 404 L 126 404 Z" />
+    <!-- Subtle left-side cylindrical shadow for architectural depth -->
+    <path
+        android:fillColor="#DCD5C9"
+        android:pathData="M 176 118 Q 204 108 232 104 Q 194 114 188 134 L 176 294 Q 174 358 214 398 L 144 398 L 166 128 Q 168 121 176 118 Z" />
+    <!-- Grounded terrace base bar -->
+    <path
+        android:fillColor="#F3EEE6"
+        android:pathData="M 102 396 L 410 396 L 410 412 L 102 412 Z" />
+    <!-- Elevated arched watchtower window aperture -->
+    <path
+        android:fillColor="#0E0C0A"
+        android:pathData="M 212 322 L 212 246 A 44 44 0 0 1 300 246 L 300 322 Z" />
+    <!-- Warm tungsten play-button triangle glowing inside the window -->
     <path
         android:fillColor="#F3D9B1"
-        android:pathData="M 228 342 Q 228 334 235 338 L 291 370 Q 298 374 291 378 L 235 410 Q 228 414 228 406 Z" />
+        android:pathData="M 239 242 Q 239 235 245 239 L 284 263 Q 290 267 284 271 L 245 295 Q 239 299 239 292 Z" />
 </vector>
