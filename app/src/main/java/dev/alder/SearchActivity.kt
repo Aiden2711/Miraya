@@ -288,7 +288,7 @@ class SearchActivity : Screen() {
     private fun header(): View {
         val profile = Profiles.active(this)
         val bar = FrameLayout(this).apply { setPadding(dp(PAD), dp(18), dp(PAD), dp(6)) }
-        val avatar = text(profile?.name?.take(1)?.uppercase() ?: "A", SMALL, bold = true, color = TUNGSTEN).apply {
+        val avatar = text(profileInitial(profile?.name), SMALL, bold = true, color = TUNGSTEN).apply {
             gravity = Gravity.CENTER
             contentDescription = getString(R.string.nav_profile)
             val rest = glassOver(this, 20)

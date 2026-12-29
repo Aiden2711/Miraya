@@ -8,15 +8,18 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.Gravity
+import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextClock
 import android.widget.TextView
+import java.util.Locale
 
 // Profile picker, Stremio sign-in, and setting up Watchly.
 // The app starts here; with a single profile it goes straight on to Home.
@@ -83,7 +86,7 @@ class ProfilesActivity : Screen() {
                 if (input.length() > 0) input.text.delete(input.length() - 1, input.length())
                 return true
             }
-            val character = event.unicodeChar.takeIf { it in 32..126 }?.toChar()
+            val character = profileTypedChar(event.unicodeChar)
             if (character != null) { input.text.append(character); return true }
         }
         return super.dispatchKeyEvent(event)
@@ -198,7 +201,7 @@ class ProfilesActivity : Screen() {
 
     private fun tile(profile: Profile?, last: TextView?, focused: () -> Unit): View {
         val add = profile == null
-        val face = text(if (add) "+" else profile?.name?.take(1)?.uppercase().orEmpty(), if (add) 42f else 48f,
+        val face = text(if (add) "+" else profileInitial(profile?.name, fallback = ""), if (add) 42f else 44f,
             serif = !add, color = if (add) TEXT_2 else BASE).apply {
             gravity = Gravity.CENTER
             alpha = 0.6f
@@ -281,17 +284,20 @@ class ProfilesActivity : Screen() {
     private fun rename(p: Profile) {
         ++pickerGeneration
         backTo = ::showPicker
-        val previewName = text(p.name, BODY, bold = true).apply { gravity = Gravity.CENTER }
-        val avatar = onboardingAvatar(p.name.firstOrNull()?.uppercase().orEmpty(), 100, p.color)
+        val previewName = text(p.name, BODY, bold = true).apply {
+            gravity = Gravity.CENTER; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        val avatar = onboardingAvatar(profileInitial(p.name, fallback = ""), 100, p.color)
         val error = text("", SMALL, color = TUNGSTEN)
         val (name, keyboard, firstKey) = nameEntry(p.name) { typed ->
-            previewName.text = typed
-            avatar.text = typed.firstOrNull()?.uppercase().orEmpty()
+            val normalized = normalizeProfileName(typed)
+            previewName.text = normalized
+            avatar.text = profileInitial(normalized, fallback = "")
             error.text = ""
         }
         val save = onboardingButton(getString(R.string.profiles_save))
         val go = {
-            name.text.toString().trim().takeIf { it.isNotEmpty() }
+            normalizeProfileName(name.text.toString()).takeIf { it.isNotEmpty() }
                 ?.let { Profiles.update(this, p.id, name = it); showPicker() }
                 ?: run { error.text = getString(R.string.profiles_name_to_save) }
         }
@@ -398,17 +404,21 @@ class ProfilesActivity : Screen() {
         signingIn = false
         waitingCode = null
         val first = Profiles.all(this).isEmpty()
-        val previewName = text(draftName, BODY, bold = true).apply { gravity = Gravity.CENTER }
-        val avatar = onboardingAvatar(draftName.firstOrNull()?.uppercase().orEmpty(), 100, draftColor)
+        val previewName = text(draftName, BODY, bold = true).apply {
+            gravity = Gravity.CENTER; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        val avatar = onboardingAvatar(profileInitial(draftName, fallback = ""), 100, draftColor)
         val error = text("", SMALL, color = TUNGSTEN)
         val (name, keyboard, firstKey) = nameEntry(draftName) { typed ->
-            previewName.text = typed
-            avatar.text = typed.firstOrNull()?.uppercase().orEmpty()
+            val normalized = normalizeProfileName(typed)
+            previewName.text = normalized
+            avatar.text = profileInitial(normalized, fallback = "")
             error.text = ""
         }
         val next = onboardingButton(getString(R.string.profiles_continue))
         val go = {
-            name.text.toString().trim().takeIf { it.isNotEmpty() }?.replaceFirstChar { it.titlecase() }
+            normalizeProfileName(name.text.toString()).takeIf { it.isNotEmpty() }
+                ?.replaceFirstChar { it.titlecase(Locale.getDefault()) }
                 ?.let { draftName = it; showSignIn(it) }
                 ?: run { error.text = getString(R.string.profiles_name_to_continue) }
         }
@@ -456,10 +466,12 @@ class ProfilesActivity : Screen() {
     }
 
     /**
-     * The name box and its remote keyboard: letters, a one-shot ⇧ (on while the box is empty, so names start with a
-     * capital), space, ⌫ and the system keyboard. [changed] gets the text after every edit.
+     * The name box and its remote keyboard: 7x5 grid including Ñ and accented vowels (Á É Í Ó Ú Ü) in the same
+     * vertical footprint, a one-shot ⇧ (on when empty or after space/hyphen), space, ⌫ and the Fire OS system
+     * keyboard. [changed] gets the text after every edit.
      */
     private fun nameEntry(initial: String, changed: (String) -> Unit): Triple<EditText, View, View> {
+        val cleanInitial = normalizeProfileName(initial)
         val name = EditText(this).apply {
             hint = getString(R.string.profiles_your_name)
             textSize = BODY
@@ -470,9 +482,16 @@ class ProfilesActivity : Screen() {
             setOnFocusChangeListener { v, has -> v.background = glass(8, has) }
             setSingleLine()
             showSoftInputOnFocus = false
-            imeOptions = EditorInfo.IME_ACTION_DONE
-            setText(initial)
-            setSelection(initial.length)
+            imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            setText(cleanInitial)
+            setSelection(cleanInitial.length)
+            setOnClickListener {
+                showSoftInputOnFocus = true
+                post {
+                    (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager)
+                        .showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
+                }
+            }
         }
         nameInput = name
         val keyboard = column(Gravity.START).apply {
@@ -489,39 +508,55 @@ class ProfilesActivity : Screen() {
             keys += this
         }
         var upper = false
-        val letterKeys = mutableListOf<TextView>()
+        val letterKeys = mutableListOf<Pair<TextView, Char>>()
         fun caps(on: Boolean) {
             upper = on
-            letterKeys.forEach { it.text = if (on) it.text.toString().uppercase() else it.text.toString().lowercase() }
+            letterKeys.forEach { (view, ch) ->
+                view.text = if (on) ch.uppercase(Locale.getDefault()) else ch.lowercase(Locale.getDefault())
+            }
         }
-        "abcdefghijklmnopqrstuvwxyz".chunked(6).forEach { letters ->
+        PROFILE_KEYBOARD_ROWS.forEach { rowChars ->
             keyboard.addView(LinearLayout(this).apply {
-                letters.forEach { letter -> letterKeys += key(letter.toString(), this) {
-                    val typed = if (upper) letter.uppercaseChar() else letter
-                    if (upper) caps(false)
-                    name.text.append(typed)
-                } }
-                // "yz" keeps the grid: empty cells fill the row instead of two keys stretched across it.
-                repeat(6 - letters.length) { addView(View(context), LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = dp(3) }) }
+                rowChars.forEach { ch ->
+                    val btn = key(ch.toString(), this) {
+                        val typed = if (upper && ch.isLetter()) ch.uppercase(Locale.getDefault()) else ch.toString()
+                        name.text.append(typed)
+                        name.setSelection(name.length())
+                        if (ch == '-') caps(true) else if (upper) caps(false)
+                    }
+                    if (ch.isLetter()) letterKeys += btn to ch
+                }
             }, LinearLayout.LayoutParams(-1, dp(KEY_H)).apply { if (keyboard.childCount > 0) topMargin = dp(3) })
         }
         keyboard.addView(LinearLayout(this).apply {
             key("⇧", this) { caps(!upper) }
-            key(getString(R.string.search_space).uppercase(), this, 3) { name.text.append(" ") }
-            key("⌫", this) { if (name.length() > 0) name.text.delete(name.length() - 1, name.length()) }
+            key(getString(R.string.search_space).uppercase(Locale.getDefault()), this, 4) {
+                name.text.append(" ")
+                name.setSelection(name.length())
+                caps(true)
+            }
+            key("⌫", this) {
+                if (name.length() > 0) {
+                    name.text.delete(name.length() - 1, name.length())
+                    name.setSelection(name.length())
+                }
+            }
             key("⌨", this) {
                 name.showSoftInputOnFocus = true
                 name.requestFocus()
-                name.post { (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
-                    .showSoftInput(name, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT) }
+                name.post {
+                    (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager)
+                        .showSoftInput(name, InputMethodManager.SHOW_IMPLICIT)
+                }
             }
         }, LinearLayout.LayoutParams(-1, dp(KEY_H)).apply { topMargin = dp(3) })
-        caps(initial.isEmpty())
+        caps(cleanInitial.isEmpty() || cleanInitial.lastOrNull() == ' ' || cleanInitial.lastOrNull() == '-')
         name.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                if (s.isNullOrEmpty()) caps(true)
-                changed(s?.toString().orEmpty())
+                val text = s?.toString().orEmpty()
+                if (text.isEmpty()) caps(true)
+                changed(text)
             }
             override fun afterTextChanged(s: android.text.Editable?) = Unit
         })
@@ -559,8 +594,8 @@ class ProfilesActivity : Screen() {
             }.apply { layoutParams = LinearLayout.LayoutParams(dp(236), dp(236)) },
             LinearLayout(this).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                addView(onboardingAvatar(name.take(1).uppercase(), 26, again?.color ?: draftColor))
-                addView(text(name.replaceFirstChar { it.titlecase() }, BODY, bold = true).apply { setPadding(dp(8), 0, 0, 0) })
+                addView(onboardingAvatar(profileInitial(name, fallback = ""), 26, again?.color ?: draftColor))
+                addView(text(name.replaceFirstChar { it.titlecase(Locale.getDefault()) }, BODY, bold = true).apply { setPadding(dp(8), 0, 0, 0) })
             }.marginTop(14),
         ).apply {
             gravity = Gravity.CENTER
@@ -675,7 +710,7 @@ class ProfilesActivity : Screen() {
 
     private fun onboardingButton(label: String) = pill(label)
 
-    private fun onboardingAvatar(initial: String, size: Int, color: Int = draftColor) = text(initial, if (size > 50) 48f else 19f,
+    private fun onboardingAvatar(initial: String, size: Int, color: Int = draftColor) = text(initial, if (size > 50) 44f else 16f,
         serif = true, color = BASE).apply {
         gravity = Gravity.CENTER
         background = GradientDrawable().apply {
@@ -774,7 +809,7 @@ class ProfilesActivity : Screen() {
         backTo = { openHome(profile) }
         val done = onboardingButton(getString(R.string.profiles_continue_to_alder)).apply { setOnClickListener { openHome(profile) } }
         setWindowed(onboardingFrame(step(3, 3), 3, 3, column(Gravity.CENTER,
-            onboardingAvatar(profile.name.take(1).uppercase(), 100, profile.color),
+            onboardingAvatar(profileInitial(profile.name, fallback = ""), 100, profile.color),
             text(profile.name, SERIF_TITLE, serif = true).marginTop(12)
         ).apply { gravity = Gravity.CENTER }, column(Gravity.START,
             text(R.string.profiles_all_set, 40f, serif = true),
@@ -788,8 +823,23 @@ class ProfilesActivity : Screen() {
         const val UNLOCK = "unlock"
         const val LIFT_ROOM = 8 // dp above the portraits for the focused one's 10% lift and ring
         const val KEY_H = 25 // dp a key row on the name step, so Continue fits under the colours
+        // 7x5 letter grid: same 5 letter rows (zero extra vertical height) with Ñ and Spanish accented vowels inline.
+        internal val PROFILE_KEYBOARD_ROWS = listOf(
+            "abcdefg",
+            "hijklmn",
+            "ñopqrst",
+            "uvwxyzü",
+            "áéíóú-'",
+        )
     }
 
+}
+
+/** Accepts any printable non-control Unicode character (including á, é, í, ó, ú, ñ, ü) while ignoring dead keys. */
+internal fun profileTypedChar(unicodeChar: Int): Char? {
+    if (unicodeChar == 0 || (unicodeChar and KeyCharacterMap.COMBINING_ACCENT) != 0) return null
+    if (unicodeChar < 32 || Character.isISOControl(unicodeChar)) return null
+    return unicodeChar.toChar()
 }
 
 /**

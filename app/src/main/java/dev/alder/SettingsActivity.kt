@@ -370,7 +370,7 @@ class SettingsActivity : Screen() {
         val root = FrameLayout(this).apply { setBackgroundColor(BASE); clipChildren = false; clipToPadding = false }
 
         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        avatar = text(Profiles.active(this)?.name?.take(1)?.uppercase() ?: "A", BODY, bold = true, color = TUNGSTEN).apply {
+        avatar = text(profileInitial(Profiles.active(this)?.name), BODY, bold = true, color = TUNGSTEN).apply {
             gravity = Gravity.CENTER
             background = glass(15)
         }

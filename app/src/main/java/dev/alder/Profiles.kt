@@ -4,6 +4,20 @@ import android.content.Context
 import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.Normalizer
+import java.util.Locale
+
+/** Normalizes a profile name to trimmed NFC so accented characters stay precomposed everywhere. */
+internal fun normalizeProfileName(raw: String): String =
+    Normalizer.normalize(raw.trim(), Normalizer.Form.NFC)
+
+/** First displayable letter of a profile name, NFC-normalized so an accented initial (Á, É, Í, Ó, Ú, Ñ) never drops its tilde. */
+internal fun profileInitial(name: String?, fallback: String = "M"): String {
+    val clean = normalizeProfileName(name.orEmpty())
+    if (clean.isEmpty()) return fallback
+    val firstCp = clean.codePointAt(0)
+    return String(Character.toChars(firstCp)).uppercase(Locale.getDefault())
+}
 
 class Profile(val id: String, val name: String, val color: Int, val authKey: String, val pin: String? = null)
 
@@ -39,7 +53,8 @@ object Profiles {
     fun add(context: Context, name: String, authKey: String, color: Int = COLORS[0]): Profile {
         val list = all(context)
         val number = (1..MAX).first { n -> list.none { it.id == "$n" } }
-        val profile = Profile("$number", name, color, authKey)
+        val cleanName = normalizeProfileName(name)
+        val profile = Profile("$number", cleanName, color, authKey)
         save(prefs(context), list + profile)
         setActive(context, profile.id)
         return profile
@@ -105,9 +120,10 @@ object Profiles {
 
     /** Rename or set the PIN of a profile (clearPin removes it), keeping its place in the list. */
     fun update(context: Context, id: String, name: String? = null, pin: String? = null, clearPin: Boolean = false, color: Int? = null) {
+        val cleanName = name?.let(::normalizeProfileName)
         save(prefs(context), all(context).map {
             if (it.id != id) it
-            else Profile(it.id, name ?: it.name, color ?: it.color, it.authKey, if (clearPin) null else pin ?: it.pin)
+            else Profile(it.id, cleanName ?: it.name, color ?: it.color, it.authKey, if (clearPin) null else pin ?: it.pin)
         })
         if (pin != null) WatchNext.invalidate()
     }

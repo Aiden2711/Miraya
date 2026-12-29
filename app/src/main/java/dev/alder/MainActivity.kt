@@ -869,7 +869,7 @@ class MainActivity : Screen() {
         }.apply { setPadding(dp(PAD), dp(16), dp(PAD), dp(8)) }
 
         // The profile: a small round avatar on the margin. OK opens a small menu (switch profile, settings).
-        val avatar = text(profile.name.take(1).uppercase(), SMALL, bold = true, color = TUNGSTEN).apply {
+        val avatar = text(profileInitial(profile.name), SMALL, bold = true, color = TUNGSTEN).apply {
             gravity = Gravity.CENTER
             contentDescription = getString(R.string.nav_profile)
             val rest = glassOver(this, 20)
