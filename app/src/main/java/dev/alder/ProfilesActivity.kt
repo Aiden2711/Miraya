@@ -36,6 +36,8 @@ class ProfilesActivity : Screen() {
     private var originProfileId: String? = null
     // Where Back goes from the profile menu's screens (PIN, rename); null elsewhere.
     private var backTo: (() -> Unit)? = null
+    private val sceneRes by lazy { ONBOARDING_SCENES.random() }
+    private var sceneView: ImageView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -70,6 +72,8 @@ class ProfilesActivity : Screen() {
 
     override fun onDestroy() {
         waitingCode = null
+        sceneView?.setImageDrawable(null)
+        sceneView = null
         super.onDestroy()
     }
 
@@ -128,7 +132,7 @@ class ProfilesActivity : Screen() {
         signingIn = false
         waitingCode = null
         val generation = ++pickerGeneration
-        val art = onboardingBackdrop(false).apply { alpha = 0.42f }
+        val art = onboardingBackdrop(false).apply { alpha = 0.55f }
         var selected = profiles.firstOrNull { it.id == Profiles.active(this)?.id } ?: profiles.first()
         // Top-aligned, so Add (no "last watched" line) sits level with the portraits; padding above for the 10% lift.
         val tiles = LinearLayout(this).apply {
@@ -149,7 +153,7 @@ class ProfilesActivity : Screen() {
         val recent = mutableMapOf<String, org.json.JSONObject?>()
         fun focus(p: Profile) {
             selected = p
-            if (p.id !in recent) { art.tag = null; art.setImageResource(R.drawable.onboarding_scene); art.alpha = 0.42f }
+            if (p.id !in recent) { art.tag = null; art.setImageResource(sceneRes); art.alpha = 0.55f }
             else showArt(p, recent[p.id])
         }
         profiles.forEach { p ->
@@ -666,11 +670,11 @@ class ProfilesActivity : Screen() {
     }
 
     private fun onboardingBackdrop(useLastFilm: Boolean = true) = ImageView(this).apply {
-        setImageResource(R.drawable.onboarding_scene)
+        sceneView = this
+        setImageResource(sceneRes)
         scaleType = ImageView.ScaleType.CENTER_CROP
-        // Dim, as the doc asks: the copy and code sit over it. A darkening filter, not alpha: the window has no
-        // background, so a see-through backdrop would show the last frame instead of darkening.
-        if (useLastFilm) setColorFilter(android.graphics.Color.argb(166, 14, 12, 10), android.graphics.PorterDuff.Mode.SRC_ATOP)
+        // Subtle House Lights darkening scrim: keeps white text razor-sharp while letting Almería's night/dusk tones breathe.
+        if (useLastFilm) setColorFilter(android.graphics.Color.argb(122, 14, 12, 10), android.graphics.PorterDuff.Mode.SRC_ATOP)
         if (useLastFilm) Profiles.active(this@ProfilesActivity)?.let { profile ->
             background({ Stremio.savedLibrary(profile.authKey)?.let(Library::continueWatching)?.firstOrNull()?.optString("_id") }) { result ->
                 result.getOrNull()?.let(Images::backgroundFor)?.let { url -> Images.load(url, this, resources.displayMetrics.widthPixels) }
@@ -830,6 +834,12 @@ class ProfilesActivity : Screen() {
             "ñopqrst",
             "uvwxyzü",
             "áéíóú-'",
+        )
+        internal val ONBOARDING_SCENES = intArrayOf(
+            R.drawable.onboarding_scene,
+            R.drawable.onboarding_scene_2,
+            R.drawable.onboarding_scene_3,
+            R.drawable.onboarding_scene_4,
         )
     }
 

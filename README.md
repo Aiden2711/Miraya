@@ -114,3 +114,4 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 - Forked from [Alder](https://github.com/aradhyas8/Alder) (GPL-3.0)
 - [NuvioTV](https://github.com/tapframe/NuvioTV) (GPL-3.0): player setup, profiles, Watch Next, skip intro
 - [Just Player](https://github.com/moneytoo/Player) (Unlicense): frame-rate matching, audio passthrough, subtitle styling
+- **Almería 4K profile backdrops** (Wikimedia Commons): *Cabo de Gata Nocturna 2* by Fernando Mejido (CC BY-SA 3.0 es), *Sunset, Huércal-Overa* by Phillip Mitchell (CC BY 2.0), *A Sunrise in the Tabernas Desert* by Colin C Wheeler (CC BY-SA 3.0 es), and *Ensenada de Genoveses* by Dgalan (CC BY-SA 4.0)
