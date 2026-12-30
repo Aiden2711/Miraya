@@ -363,6 +363,15 @@ class ScreenDesignTest {
         assertEquals(listOf("first", "later"), searchAnswersInAddonOrder(answers))
     }
 
+    @Test fun fitLogoBoundsScalesUpAndDownProportionally() {
+        assertEquals(147 to 88, fitLogoBounds(300, 180, 400, 88))
+        assertEquals(400 to 80, fitLogoBounds(800, 160, 400, 88))
+        assertEquals(176 to 88, fitLogoBounds(100, 50, 400, 88))
+        assertEquals(0 to 0, fitLogoBounds(0, 100, 400, 88))
+        assertEquals(0 to 0, fitLogoBounds(100, -5, 400, 88))
+        assertEquals(0 to 0, fitLogoBounds(100, 50, 0, 88))
+    }
+
     @Test fun episodeDateUsesOnlyValidAvailableDates() {
         assertEquals("25 Sep 2013", episodeDate("2013-09-25T00:00:00.000Z", java.util.Locale.US))
         assertEquals(null, episodeDate("2013-02-30"))

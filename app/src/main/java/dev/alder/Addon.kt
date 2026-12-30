@@ -106,6 +106,19 @@ class Addon(val descriptor: JSONObject) {
         return path.removeSuffix(".json") + "/" + extras.entries.joinToString("&") { (k, v) -> "$k=${Uri.encode(v)}" } + ".json"
     }
 
+    private val searchCatalogDefs: List<JSONObject> = manifest.optJSONArray("catalogs").objects()
+        .filter { c ->
+            c.optString("type") in listOf("movie", "series") &&
+                "search" in (c.optJSONArray("extraRequired").strings() + c.optJSONArray("extraSupported").strings() +
+                    c.optJSONArray("extra").objects().map { it.optString("name") }) &&
+                c.optJSONArray("extraRequired").strings().all { it == "search" } &&
+                c.optJSONArray("extra").objects().none { it.optBoolean("isRequired") && it.optString("name") != "search" }
+        }
+        .distinctBy { it.optString("type") to it.optString("id") }
+
+    /** True when this add-on exposes at least one movie or series search catalog. */
+    val hasSearchCatalogs: Boolean get() = searchCatalogDefs.isNotEmpty()
+
     /** Every search catalog the addon advertises, as Stremio's catalog protocol specifies. */
     fun search(query: String): List<Meta> = searchCatalogs(query).let { (titles, failure) ->
         if (titles.isEmpty() && failure != null) throw failure
@@ -114,20 +127,14 @@ class Addon(val descriptor: JSONObject) {
 
     internal fun searchCatalogs(query: String): Pair<List<Meta>, Throwable?> {
         require(query.isNotBlank())
-        val catalogs = manifest.optJSONArray("catalogs").objects()
-            .filter { c ->
-                c.optString("type") in listOf("movie", "series") &&
-                    "search" in (c.optJSONArray("extraRequired").strings() + c.optJSONArray("extraSupported").strings() +
-                        c.optJSONArray("extra").objects().map { it.optString("name") }) &&
-                    c.optJSONArray("extraRequired").strings().all { it == "search" } &&
-                    c.optJSONArray("extra").objects().none { it.optBoolean("isRequired") && it.optString("name") != "search" }
-            }
-            .distinctBy { it.optString("type") to it.optString("id") }
+        val catalogs = searchCatalogDefs
+        if (catalogs.isEmpty()) return emptyList<Meta>() to null
         val deadline = System.currentTimeMillis() + SEARCH_TIMEOUT_MS
         fun fetch(c: JSONObject): List<Meta> {
             val path = url(arrayOf("catalog", c.getString("type"), c.getString("id"))).removeSuffix(".json")
             val searchUrl = "$path/search=${Uri.encode(query)}.json"
             val answer = JSONObject(Http.get(searchUrl, timeoutMs = SEARCH_TIMEOUT_MS, strict = true))
+            if (Thread.currentThread().isInterrupted) return emptyList()
             // Translation waits at most 1.5 s, and never past the search's own deadline: English results beat none.
             val budget = minOf(1_500L, deadline - System.currentTimeMillis() - 300).coerceAtLeast(0)
             return answer.getJSONArray("metas").objects().inLanguage(budgetMs = budget).metas()
@@ -221,7 +228,12 @@ class Addon(val descriptor: JSONObject) {
         Http.savedAnswer(url(path), maxAgeMs = maxAgeMs)?.let { runCatching { JSONObject(it) }.getOrNull() }
 
     private companion object {
-        val catalogSearchPool by lazy { Images.newestFirst(8) } // lazy: unit tests make Addons without Android
+        // Cached daemon pool so a slow add-on stuck in readTimeout on a previous search never blocks a new search.
+        val catalogSearchPool by lazy {
+            java.util.concurrent.Executors.newCachedThreadPool { r ->
+                Thread(r, "catalog-search").apply { isDaemon = true }
+            }
+        }
         const val STREAM_WAIT = 45_000 // ms
     }
 }
