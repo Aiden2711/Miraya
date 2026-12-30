@@ -7,7 +7,6 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.TextClock
 import android.widget.TextView
 import org.json.JSONObject
 
@@ -63,11 +62,8 @@ class AddonsActivity : Screen() {
             addView(panel, FrameLayout.LayoutParams(dp(panelWidth), dp(height - 54), Gravity.TOP or Gravity.START).apply {
                 leftMargin = dp(PAD); topMargin = dp(27)
             })
-            addView(TextClock(this@AddonsActivity).apply {
-                format12Hour = "h:mm a"; format24Hour = "HH:mm"
-                textSize = SMALL; setTextColor(TEXT_2)
-            }, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
-                rightMargin = dp(PAD); topMargin = dp(35)
+            addView(clock(), FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
+                rightMargin = dp(PAD); topMargin = dp(CLOCK_TOP)
             })
             addView(help, FrameLayout.LayoutParams(dp((width - panelWidth - 2 * PAD - 64).coerceAtLeast(160)), -2,
                 Gravity.TOP or Gravity.END).apply { rightMargin = dp(PAD); topMargin = dp(150) })

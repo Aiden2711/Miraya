@@ -13,7 +13,6 @@ import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.TextClock
 import android.widget.TextView
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -241,14 +240,8 @@ class DetailsActivity : Screen() {
         root = FrameLayout(this).apply {
             clipChildren = false
             addView(hero, FrameLayout.LayoutParams(-1, -1))
-            addView(TextClock(this@DetailsActivity).apply {
-                format12Hour = "h:mm a"
-                format24Hour = "HH:mm"
-                textSize = SMALL
-                setTextColor(TEXT_2)
-                typeface = text("", SMALL).typeface
-            }, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
-                topMargin = dp(36); rightMargin = dp(PAD)
+            addView(clock(), FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
+                topMargin = dp(CLOCK_TOP); rightMargin = dp(PAD)
             })
             val (loading, loadingText) = loadingOverlay()
             loadingView = loading

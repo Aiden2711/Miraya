@@ -25,7 +25,6 @@ import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.TextClock
 import android.widget.TextView
 import java.text.Normalizer
 import java.util.Locale
@@ -499,13 +498,7 @@ class SearchActivity : Screen() {
         }
         bar.addView(nav, FrameLayout.LayoutParams(-2, dp(34), Gravity.CENTER))
 
-        bar.addView(TextClock(this).apply {
-            format12Hour = "h:mm a"
-            format24Hour = "HH:mm"
-            textSize = SMALL
-            setTextColor(TEXT_2)
-            typeface = text("", SMALL).typeface
-        }, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL))
+        bar.addView(clock(), FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL))
         return bar
     }
 

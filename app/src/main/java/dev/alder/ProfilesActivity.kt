@@ -20,7 +20,6 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.TextClock
 import android.widget.TextView
 import java.util.Locale
 
@@ -170,16 +169,7 @@ class ProfilesActivity : Screen() {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(PAD), dp(31), dp(PAD), 0)
                 addView(brand(), LinearLayout.LayoutParams(0, -2, 1f))
-                addView(TextClock(this@ProfilesActivity).apply {
-                    format12Hour = "h:mm a"
-                    format24Hour = "HH:mm"
-                    textSize = BODY
-                    setTextColor(TEXT_2)
-                    typeface = text("", BODY).typeface
-                    fontFeatureSettings = "tnum"
-                    includeFontPadding = false
-                    onArt()
-                }, wrap())
+                addView(clock(), wrap())
             }
             addView(header, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
             addView(text(R.string.profiles_whos_here, 38f, serif = true).onArt().apply { gravity = Gravity.CENTER },

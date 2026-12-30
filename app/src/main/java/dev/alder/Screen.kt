@@ -597,6 +597,18 @@ abstract class Screen : Activity() {
     /** A hairline under a list row. */
     protected fun divider() = View(this).apply { setBackgroundColor(GLASS_EDGE) }
 
+    /** Consistent top-right clock across every screen: Inter Medium, fixed SMALL size, tabular numerals. */
+    protected fun clock() = android.widget.TextClock(this).apply {
+        format12Hour = "h:mm a"
+        format24Hour = "HH:mm"
+        textSize = SMALL
+        setTextColor(TEXT_2)
+        typeface = text("", SMALL).typeface
+        fontFeatureSettings = "tnum"
+        includeFontPadding = false
+        onArt()
+    }
+
     /** Mirto's mark beside the serif "Mirto": top left of the picker and sign-in, and Settings › About. */
     protected fun brand(size: Float = WORDMARK) = LinearLayout(this).apply {
         gravity = Gravity.CENTER_VERTICAL
@@ -1314,6 +1326,7 @@ abstract class Screen : Activity() {
     companion object {
         private var loadedFonts: Fonts? = null // main thread only
         const val PAD = 48
+        const val CLOCK_TOP = 35
         const val TILE_RADIUS = 8
         const val GLASS_INSET = 28 // dp a glass panel sits in from the screen's edges
         const val FROST_W = 360 // px the art is shrunk to before the blur: wider is less blur (240 read as fog, 480 as smeared)

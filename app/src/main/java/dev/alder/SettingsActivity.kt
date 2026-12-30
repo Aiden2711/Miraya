@@ -383,13 +383,7 @@ class SettingsActivity : Screen() {
         profileName = text("", SMALL, color = TEXT_3).apply { setPadding(dp(14), dp(8), 0, 0) }
         header.addView(profileName)
         header.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        header.addView(android.widget.TextClock(this).apply {
-            format12Hour = "h:mm a"
-            format24Hour = "HH:mm"
-            textSize = SMALL
-            setTextColor(TEXT_2)
-            typeface = text("", SMALL).typeface
-        })
+        header.addView(clock())
         root.addView(header, FrameLayout.LayoutParams(-1, dp(40), Gravity.TOP).apply {
             leftMargin = dp(48); rightMargin = dp(48); topMargin = dp(24)
         })

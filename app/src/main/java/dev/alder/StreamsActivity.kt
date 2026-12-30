@@ -12,7 +12,6 @@ import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.TextClock
 import org.json.JSONArray
 import java.util.Locale
 
@@ -157,11 +156,8 @@ class StreamsActivity : Screen() {
             }, FrameLayout.LayoutParams(resources.displayMetrics.widthPixels * (if (asAddonWrites) 84 else 76) / 100, -1).apply {
                 setMargins(dp(PAD), dp(27), 0, dp(27))
             })
-            addView(TextClock(this@StreamsActivity).apply {
-                format12Hour = "h:mm a"; format24Hour = "HH:mm"
-                textSize = SMALL; setTextColor(TEXT_2)
-            }, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
-                topMargin = dp(36); rightMargin = dp(PAD)
+            addView(clock(), FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
+                topMargin = dp(CLOCK_TOP); rightMargin = dp(PAD)
             })
         })
         val tv = Device.of(this)
