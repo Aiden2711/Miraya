@@ -1,8 +1,9 @@
 package dev.alder
 
 import android.content.Intent
+import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.drawable.BitmapDrawable
+import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
@@ -38,6 +39,8 @@ class ProfilesActivity : Screen() {
     private var backTo: (() -> Unit)? = null
     private val sceneRes by lazy { ONBOARDING_SCENES.random() }
     private var sceneView: ImageView? = null
+    private var pickerArtBase: ImageView? = null
+    private var pickerArtFront: ImageView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -74,6 +77,10 @@ class ProfilesActivity : Screen() {
         waitingCode = null
         sceneView?.setImageDrawable(null)
         sceneView = null
+        pickerArtBase?.apply { animate().cancel(); setImageDrawable(null) }
+        pickerArtBase = null
+        pickerArtFront?.apply { animate().cancel(); setImageDrawable(null) }
+        pickerArtFront = null
         super.onDestroy()
     }
 
@@ -132,28 +139,95 @@ class ProfilesActivity : Screen() {
         signingIn = false
         waitingCode = null
         val generation = ++pickerGeneration
-        val art = onboardingBackdrop(false).apply { alpha = 0.55f }
+        sceneView = null
+        val artBase = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            alpha = 0f
+        }.also { pickerArtBase = it }
+        val artFront = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setImageResource(sceneRes)
+            tag = SCENE_KEY
+            alpha = 0.52f
+        }.also { pickerArtFront = it }
+        val backdropStack = FrameLayout(this).apply {
+            setBackgroundColor(BASE)
+            addView(artBase, FrameLayout.LayoutParams(-1, -1))
+            addView(artFront, FrameLayout.LayoutParams(-1, -1))
+        }
         var selected = profiles.firstOrNull { it.id == Profiles.active(this)?.id } ?: profiles.first()
-        // Top-aligned, so Add (no "last watched" line) sits level with the portraits; padding above for the 10% lift.
+        var selectedId: String? = selected.id
+        var currentBackdropKey: String = SCENE_KEY
+        // Top-aligned, so Add (no "last watched" line) sits level with the portraits; padding above for the lift and ring.
         val tiles = LinearLayout(this).apply {
             gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP; clipChildren = false; clipToPadding = false
             setPadding(0, dp(LIFT_ROOM), 0, 0)
         }
+        fun snapshotToBase() {
+            val drawable = artFront.drawable
+            if (drawable != null && artFront.alpha > 0.01f) {
+                artBase.setImageDrawable(drawable)
+                artBase.alpha = artFront.alpha
+            }
+        }
+        fun crossfadeToScene() {
+            if (generation != pickerGeneration || currentBackdropKey == SCENE_KEY) return
+            currentBackdropKey = SCENE_KEY
+            snapshotToBase()
+            artFront.animate().cancel()
+            artFront.tag = SCENE_KEY
+            artFront.setImageResource(sceneRes)
+            artFront.alpha = 0f
+            artFront.animate().alpha(0.52f).setDuration(PAGE_MS).setInterpolator(EASE_OUT)
+                .withEndAction {
+                    if (generation == pickerGeneration && artFront.tag == SCENE_KEY) {
+                        artBase.setImageDrawable(null)
+                        artBase.alpha = 0f
+                    }
+                }.start()
+        }
         fun showArt(p: Profile, item: org.json.JSONObject?) {
-            if (generation != pickerGeneration || selected.id != p.id) return
-            val url = item?.optString("_id")?.let(Images::backgroundFor) ?: return
-            Images.load(url, art, resources.displayMetrics.widthPixels, urgent = true) {
-                val bitmap = (art.drawable as? BitmapDrawable)?.bitmap ?: return@load
-                background({ Images.frost(bitmap, 160) }) { result ->
-                    if (generation == pickerGeneration && selected.id == p.id && art.tag == url)
-                        result.getOrNull()?.let { art.setImageBitmap(it); art.alpha = 0.5f }
+            if (generation != pickerGeneration || selectedId != p.id) return
+            val url = item?.optString("_id")?.let(Images::backgroundFor)
+            if (url == null) {
+                crossfadeToScene()
+                return
+            }
+            if (currentBackdropKey == url) return
+            currentBackdropKey = url
+            snapshotToBase()
+            artFront.animate().cancel()
+            artFront.alpha = 0f
+            Images.load(
+                url,
+                artFront,
+                resources.displayMetrics.widthPixels,
+                urgent = true,
+                look = Images.blurred,
+                failed = {
+                    if (generation == pickerGeneration && selectedId == p.id && currentBackdropKey == url) {
+                        crossfadeToScene()
+                    }
+                },
+            ) {
+                if (generation == pickerGeneration && selectedId == p.id && artFront.tag == url) {
+                    artFront.animate().cancel()
+                    artFront.alpha = 0f
+                    artFront.animate().alpha(0.48f).setDuration(PAGE_MS).setInterpolator(EASE_OUT)
+                        .withEndAction {
+                            if (generation == pickerGeneration && artFront.tag == url) {
+                                artBase.setImageDrawable(null)
+                                artBase.alpha = 0f
+                            }
+                        }.start()
                 }
             }
         }
         val recent = mutableMapOf<String, org.json.JSONObject?>()
         fun focus(p: Profile) {
             selected = p
-            if (p.id !in recent) { art.tag = null; art.setImageResource(sceneRes); art.alpha = 0.55f }
+            selectedId = p.id
+            if (p.id !in recent) crossfadeToScene()
             else showArt(p, recent[p.id])
         }
         profiles.forEach { p ->
@@ -162,7 +236,7 @@ class ProfilesActivity : Screen() {
             tiles.addView(tile(p, signedOut) { focus(p) }.apply {
                 setOnClickListener { enter(p) }
                 setOnLongClickListener { showMenu(p); true }
-            }, LinearLayout.LayoutParams(dp(124), -2).apply { marginStart = dp(10); marginEnd = dp(10) })
+            }, LinearLayout.LayoutParams(dp(128), -2).apply { marginStart = dp(14); marginEnd = dp(14) })
             background({
                 val items = Stremio.savedLibrary(p.authKey) ?: Stremio.library(p.authKey)
                 Library.continueWatching(items).firstOrNull()
@@ -172,14 +246,18 @@ class ProfilesActivity : Screen() {
                 if (generation != pickerGeneration) return@background
                 val item = result.getOrNull()
                 recent[p.id] = item
+                item?.optString("_id")?.let(Images::backgroundFor)
+                    ?.let { Images.prefetch(it, resources.displayMetrics.widthPixels, look = Images.blurred) }
                 showArt(p, item)
             }
         }
         if (profiles.size < Profiles.MAX) {
-            tiles.addView(tile(null, null) {}.apply { setOnClickListener { showName() } },
-                LinearLayout.LayoutParams(dp(124), -2).apply { marginStart = dp(10); marginEnd = dp(10) })
+            tiles.addView(tile(null, null) { selectedId = null; crossfadeToScene() }.apply { setOnClickListener { showName() } },
+                LinearLayout.LayoutParams(dp(128), -2).apply { marginStart = dp(14); marginEnd = dp(14) })
         }
         val content = FrameLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
             addView(brand(), FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
                 leftMargin = dp(PAD); topMargin = dp(31)
             })
@@ -189,8 +267,8 @@ class ProfilesActivity : Screen() {
                 rightMargin = dp(PAD); topMargin = dp(39)
             })
             addView(text(R.string.profiles_whos_here, 38f, serif = true).onArt().apply { gravity = Gravity.CENTER },
-                FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { topMargin = dp(118) })
-            addView(tiles, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { topMargin = dp(190 - LIFT_ROOM) })
+                FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { topMargin = dp(116) })
+            addView(tiles, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { topMargin = dp(192 - LIFT_ROOM) })
             addView(chip(R.string.manage_profiles).apply {
                 setOnClickListener {
                     choose(getString(R.string.manage_profiles), profiles.map { it.name }) { i -> showMenu(profiles[i]) }
@@ -199,43 +277,99 @@ class ProfilesActivity : Screen() {
             addView(keyHint(getString(R.string.profiles_hold_ok), getString(R.string.profiles_hold_ok_does)),
                 FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(20) })
         }
-        setWindowed(content, art)
+        setWindowed(content, backdropStack)
         tiles.getChildAt(profiles.indexOf(selected)).requestFocus()
     }
 
     private fun tile(profile: Profile?, last: TextView?, focused: () -> Unit): View {
         val add = profile == null
-        val face = text(if (add) "+" else profileInitial(profile?.name, fallback = ""), if (add) 42f else 44f,
-            serif = !add, color = if (add) TEXT_2 else BASE).apply {
-            gravity = Gravity.CENTER
-            alpha = 0.6f
+        var addBackground: GradientDrawable? = null
+        var addPlus: View? = null
+        var setAddCrossColor: ((Int) -> Unit)? = null
+        val face: View = if (add) {
+            val density = resources.displayMetrics.density
+            val crossPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeCap = Paint.Cap.ROUND
+                strokeWidth = 2.2f * density
+                color = TEXT_2
+            }
+            val arm = dp(12).toFloat()
+            val bg = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(0x5C1A1613)
+                setStroke(dp(1), GLASS_EDGE)
+            }.also { addBackground = it }
+            object : View(this) {
+                override fun onDraw(canvas: Canvas) {
+                    val cx = width / 2f
+                    val cy = height / 2f
+                    canvas.drawLine(cx - arm, cy, cx + arm, cy, crossPaint)
+                    canvas.drawLine(cx, cy - arm, cx, cy + arm, crossPaint)
+                }
+            }.apply {
+                background = bg
+                alpha = 0.64f
+                addPlus = this
+                setAddCrossColor = { color ->
+                    crossPaint.color = color
+                    invalidate()
+                }
+            }
+        } else {
+            text(profileInitial(profile?.name, fallback = ""), 44f, serif = true, color = BASE).apply {
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                alpha = 0.64f
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(profile?.color ?: GLASS)
+                    setStroke(dp(1), 0x26FFFFFF)
+                }
+            }
+        }
+        val ringStroke = maxOf(1, (1.5f * resources.displayMetrics.density).toInt())
+        val focusRing = View(this).apply {
+            alpha = 0f
             background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL; setColor(profile?.color ?: GLASS)
-                if (add) setStroke(dp(1), GLASS_EDGE, dp(2).toFloat(), dp(3).toFloat())
+                shape = GradientDrawable.OVAL
+                setColor(Color.TRANSPARENT)
+                setStroke(ringStroke, TUNGSTEN_RIM)
             }
         }
         val circle = FrameLayout(this).apply {
             clipChildren = false
+            clipToPadding = false
+            addView(focusRing, FrameLayout.LayoutParams(dp(108), dp(108), Gravity.CENTER))
             addView(face, FrameLayout.LayoutParams(dp(100), dp(100), Gravity.CENTER))
         }
-        // No ring: like the top bar, a dot under the name marks the remote's portrait.
+        // Subtle tungsten dot under the name mirrors the top bar and fades smoothly with focus.
         val dot = View(this).apply {
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(TUNGSTEN) }
-            visibility = View.INVISIBLE
+            visibility = View.VISIBLE
+            alpha = 0f
         }
         val name = text(if (add) getString(R.string.action_add) else profile?.name.orEmpty().replaceFirstChar { it.titlecase() } + if (profile?.pin != null) "  🔒" else "",
             BODY, color = TEXT_2).apply { gravity = Gravity.CENTER; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         return column(Gravity.CENTER_HORIZONTAL).apply {
-            addView(circle, LinearLayout.LayoutParams(dp(112), dp(112)))
-            addView(name, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+            addView(circle, LinearLayout.LayoutParams(dp(116), dp(116)))
+            addView(name, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
             if (last != null) addView(last, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
             addView(dot, LinearLayout.LayoutParams(dp(5), dp(5)).apply { topMargin = dp(8); gravity = Gravity.CENTER_HORIZONTAL })
             isFocusable = true
             clipChildren = false
+            clipToPadding = false
             setOnFocusChangeListener { _, has ->
-                dot.visibility = if (has) View.VISIBLE else View.INVISIBLE
-                circle.grow(has, 1.1f).start()
-                face.alpha = if (has) 1f else 0.6f
+                circle.grow(has, 1.08f).start()
+                circle.elevation = if (has) dp(10).toFloat() else 0f
+                face.animate().alpha(if (has) 1f else 0.64f).setDuration(FOCUS_MS).setInterpolator(EASE_OUT).start()
+                focusRing.animate().alpha(if (has) 1f else 0f).setDuration(FOCUS_MS).setInterpolator(EASE_OUT).start()
+                dot.animate().alpha(if (has) 1f else 0f).setDuration(FOCUS_MS).setInterpolator(EASE_OUT).start()
+                if (add) {
+                    addBackground?.setStroke(dp(1), if (has) GLASS_HIGHLIGHT else GLASS_EDGE)
+                    setAddCrossColor?.invoke(if (has) TEXT else TEXT_2)
+                    addPlus?.invalidate()
+                }
                 name.setTextColor(if (has) TEXT else TEXT_2)
                 if (has) focused()
             }
@@ -825,8 +959,9 @@ class ProfilesActivity : Screen() {
 
     companion object {
         const val UNLOCK = "unlock"
-        const val LIFT_ROOM = 8 // dp above the portraits for the focused one's 10% lift and ring
+        const val LIFT_ROOM = 12 // dp above the portraits for the focused one's 1.08x lift and ring
         const val KEY_H = 25 // dp a key row on the name step, so Continue fits under the colours
+        private const val SCENE_KEY = "scene"
         // 7x5 letter grid: same 5 letter rows (zero extra vertical height) with Ñ and Spanish accented vowels inline.
         internal val PROFILE_KEYBOARD_ROWS = listOf(
             "abcdefg",
