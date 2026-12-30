@@ -853,8 +853,14 @@ abstract class Screen : Activity() {
                               private val shade: Float, private val keepPrevious: Boolean) : Drawable() {
         private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
         private val tint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = GLASS }
-        private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = GLASS_EDGE; style = Paint.Style.STROKE; strokeWidth = dp(1).toFloat() }
-        private val shine = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = GLASS_HIGHLIGHT }
+        private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (shade >= 0.6f) 0x1AFFF0DC else GLASS_EDGE
+            style = Paint.Style.STROKE
+            strokeWidth = dp(1).toFloat()
+        }
+        private val shine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (shade >= 0.6f) 0x1FFFF5E6 else GLASS_HIGHLIGHT
+        }
         private val path = Path()
         private var highlightPath = Path()
         private val at = IntArray(2)
@@ -1313,6 +1319,8 @@ abstract class Screen : Activity() {
         const val FROST_W = 360 // px the art is shrunk to before the blur: wider is less blur (240 read as fog, 480 as smeared)
         const val FROST_READING = 0.35f
         const val FROST_DENSE = 0.55f
+        const val FROST_NAV = 0.72f
+        const val NAV_REST_ALPHA = 0.78f
         const val HERO_W = 520 // dp: a title's block on Home and its page, half the screen so the story reads in full lines
         const val BUTTON_H = 34
         const val ICON_BUTTON_H = 38

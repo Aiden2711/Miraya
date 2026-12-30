@@ -554,6 +554,7 @@ class MainActivity : Screen() {
         window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { _, now ->
             rows.filter { it.active && (now == null || !isInside(now, it.view)) }.forEach { it.light(false) }
             if (mode == Mode.CINEMA) chrome() // the top bar shows only while the remote is on it
+            else header.animate().alpha(if (header.hasFocus()) 1f else NAV_REST_ALPHA).setDuration(FOCUS_MS).start()
             // The caption names the focused card: none while the remote is up in the top bar.
             if (now !is MediaCardView) {
                 cardCaption.visibility = View.GONE
@@ -872,7 +873,7 @@ class MainActivity : Screen() {
         val avatar = text(profileInitial(profile.name), SMALL, bold = true, color = TUNGSTEN).apply {
             gravity = Gravity.CENTER
             contentDescription = getString(R.string.nav_profile)
-            val rest = glassOver(this, 20)
+            val rest = glassOver(this, 20, shade = FROST_NAV)
             fun style(focused: Boolean) {
                 background = if (focused) glass(20, true) else rest
                 setTextColor(TUNGSTEN)
@@ -921,7 +922,7 @@ class MainActivity : Screen() {
         // once the profile's add-ons have a live catalog; order and hidden tabs come from Settings › Tabs ([arrangeTabs]).
         Page.fixed.forEach { p -> navItem(p).inNav() }
         arrangeTabs()
-        nav.background = glassOver(nav, NAV_R + 4, shade = 0.22f, keepPrevious = false)
+        nav.background = glassOver(nav, NAV_R + 4, shade = FROST_NAV, keepPrevious = false)
         header.addView(avatarBox, FrameLayout.LayoutParams(dp(30), dp(30), Gravity.START or Gravity.CENTER_VERTICAL))
         header.addView(nav, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         header.addView(TextClock(this).apply {
@@ -1129,7 +1130,8 @@ class MainActivity : Screen() {
     private fun chrome() {
         val cinemaOn = mode == Mode.CINEMA
         val headerOn = !cinemaOn || header.hasFocus()
-        header.animate().alpha(if (headerOn) 1f else 0f).setDuration(ENTER_MS).start()
+        val headerAlpha = if (!headerOn) 0f else if (header.hasFocus()) 1f else NAV_REST_ALPHA
+        header.animate().alpha(headerAlpha).setDuration(ENTER_MS).start()
         topShade.animate().alpha(if (headerOn) 1f else 0f).setDuration(ENTER_MS).start()
         // Lighter in the cinema (only its few words sit low on the left), full while browsing under the cards.
         browseInfo.animate().alpha(if (cinemaOn || heroItem == null) 0f else 1f).setDuration(ENTER_MS).start()

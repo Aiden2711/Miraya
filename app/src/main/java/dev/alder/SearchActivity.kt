@@ -4,7 +4,9 @@ import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.graphics.Bitmap
 import android.graphics.Rect
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.speech.RecognizerIntent
@@ -63,6 +65,43 @@ internal fun fitLogoBounds(srcW: Int, srcH: Int, maxW: Int, maxH: Int): Pair<Int
     val w = (srcW * scale).roundToInt().coerceIn(1, maxW)
     val h = (srcH * scale).roundToInt().coerceIn(1, maxH)
     return w to h
+}
+
+/** True when at least 35% of opaque logo pixels are dark neutral tones that vanish on the dark cinema scrim. */
+internal fun needsDarkLogoLift(pixels: IntArray): Boolean {
+    var opaque = 0
+    var darkNeutral = 0
+    for (argb in pixels) {
+        val a = argb ushr 24 and 0xFF
+        if (a < 128) continue
+        opaque++
+        val r = argb ushr 16 and 0xFF
+        val g = argb ushr 8 and 0xFF
+        val b = argb and 0xFF
+        val chroma = maxOf(r, g, b) - minOf(r, g, b)
+        val lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0
+        if (chroma <= 55 && lum < 0.30) darkNeutral++
+    }
+    return opaque > 0 && darkNeutral * 100 / opaque >= 35
+}
+
+/** Lifts dark neutral logo pixels toward warm white while leaving bright and saturated accent colors untouched. */
+internal fun liftDarkLogoPixel(argb: Int): Int {
+    val a = argb ushr 24 and 0xFF
+    if (a < 8) return argb
+    val r = argb ushr 16 and 0xFF
+    val g = argb ushr 8 and 0xFF
+    val b = argb and 0xFF
+    val chroma = maxOf(r, g, b) - minOf(r, g, b)
+    val lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0
+    if (chroma <= 55 && lum < 0.35) {
+        val t = (1.0 - lum / 0.35).coerceIn(0.0, 1.0)
+        val nr = (r + (243 - r) * t).roundToInt().coerceIn(0, 255)
+        val ng = (g + (238 - g) * t).roundToInt().coerceIn(0, 255)
+        val nb = (b + (230 - b) * t).roundToInt().coerceIn(0, 255)
+        return (a shl 24) or (nr shl 16) or (ng shl 8) or nb
+    }
+    return argb
 }
 
 /**
@@ -165,10 +204,10 @@ class SearchActivity : Screen() {
             )
         }, FrameLayout.LayoutParams(-1, dp(136), Gravity.TOP))
 
-        headerBar = header()
-        root.addView(headerBar, FrameLayout.LayoutParams(-1, dp(72)))
+        headerBar = header().apply { alpha = NAV_REST_ALPHA }
+        root.addView(headerBar, FrameLayout.LayoutParams(-1, dp(HEADER_H)))
 
-        // Full-width search + recent queries strip (no wasted sidebar).
+        // Compact search + recent queries strip with generous breathing room above the hero.
         val searchStrip = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             clipChildren = false
@@ -176,19 +215,19 @@ class SearchActivity : Screen() {
         }
         field = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), 0, dp(10), 0)
+            setPadding(dp(12), 0, dp(8), 0)
         }
         searchIcon = ImageView(this).apply {
             setImageResource(R.drawable.ic_search)
             imageTintList = ColorStateList.valueOf(TEXT_2)
         }
-        field.addView(searchIcon, LinearLayout.LayoutParams(dp(16), dp(16)))
+        field.addView(searchIcon, LinearLayout.LayoutParams(dp(14), dp(14)))
         input = EditText(this).apply {
             id = View.generateViewId()
             hint = getString(R.string.nav_search)
             setHintTextColor(TEXT_3)
             setTextColor(TEXT)
-            textSize = 15f
+            textSize = 14f
             typeface = text("", BODY).typeface
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setSingleLine()
@@ -197,11 +236,11 @@ class SearchActivity : Screen() {
             isFocusableInTouchMode = true
             showSoftInputOnFocus = true
             background = null
-            setPadding(dp(10), 0, dp(6), 0)
+            setPadding(dp(8), 0, dp(4), 0)
             setSelectAllOnFocus(false)
             setOnClickListener { showIme() }
         }
-        field.addView(input, LinearLayout.LayoutParams(0, dp(40), 1f))
+        field.addView(input, LinearLayout.LayoutParams(0, dp(32), 1f))
         resultCount = text("", SMALL, color = TEXT_2).apply {
             maxLines = 1
             setPadding(dp(4), 0, dp(4), 0)
@@ -210,10 +249,10 @@ class SearchActivity : Screen() {
         val clear = ImageView(this).apply {
             setImageResource(R.drawable.ic_close)
             imageTintList = ColorStateList.valueOf(TEXT_2)
-            setPadding(dp(5), dp(5), dp(5), dp(5))
+            setPadding(dp(4), dp(4), dp(4), dp(4))
             contentDescription = getString(R.string.search_clear)
             visibility = View.GONE
-            rowFocus(12)
+            rowFocus(11)
             setOnClickListener {
                 input.setText("")
                 main.removeCallbacks(typed)
@@ -221,16 +260,16 @@ class SearchActivity : Screen() {
                 input.requestFocus()
             }
         }
-        field.addView(clear, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginStart = dp(4) })
+        field.addView(clear, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginStart = dp(4) })
         clearSearch = clear
         if (SpeechRecognizer.isRecognitionAvailable(this)) {
             val mic = ImageView(this).apply {
                 id = View.generateViewId()
                 setImageResource(R.drawable.ic_mic)
                 imageTintList = ColorStateList.valueOf(TEXT_2)
-                setPadding(dp(5), dp(5), dp(5), dp(5))
+                setPadding(dp(4), dp(4), dp(4), dp(4))
                 contentDescription = getString(R.string.nav_search)
-                rowFocus(12)
+                rowFocus(11)
                 setOnClickListener {
                     hideIme()
                     runCatching {
@@ -240,35 +279,35 @@ class SearchActivity : Screen() {
                     }
                 }
             }
-            field.addView(mic, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginStart = dp(4) })
+            field.addView(mic, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginStart = dp(4) })
             micButton = mic
         }
 
         val fieldRest = GradientDrawable().apply {
-            cornerRadius = dp(20).toFloat()
-            setColor(0xCC1B1612.toInt())
-            setStroke(dp(1), GLASS_EDGE)
+            cornerRadius = dp(16).toFloat()
+            setColor(0xB814110E.toInt())
+            setStroke(dp(1), 0x24FFF0DC)
         }
         val fieldFocused = GradientDrawable().apply {
-            cornerRadius = dp(20).toFloat()
-            setColor(0xEB27201A.toInt())
-            setStroke(dp(2), TUNGSTEN)
+            cornerRadius = dp(16).toFloat()
+            setColor(0xE6221C17.toInt())
+            setStroke(dp(1), TUNGSTEN_RIM)
         }
         field.background = fieldRest
         input.setOnFocusChangeListener { _, has ->
             field.background = if (has) fieldFocused else fieldRest
             searchIcon.imageTintList = ColorStateList.valueOf(if (has) TUNGSTEN else TEXT_2)
-            field.elevation = if (has) dp(8).toFloat() else 0f
+            field.elevation = if (has) dp(6).toFloat() else 0f
             if (has && android.os.Build.VERSION.SDK_INT >= 28) field.outlineSpotShadowColor = TUNGSTEN_GLOW
             if (!has) hideIme()
         }
-        searchStrip.addView(field, LinearLayout.LayoutParams(dp(360), dp(40)))
+        searchStrip.addView(field, LinearLayout.LayoutParams(dp(264), dp(32)))
 
         recentRow = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             clipChildren = false
             clipToPadding = false
-            setPadding(dp(2), dp(4), dp(4), dp(4))
+            setPadding(dp(2), dp(2), dp(4), dp(2))
         }
         recentScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
@@ -277,23 +316,23 @@ class SearchActivity : Screen() {
             clipToPadding = false
             addView(recentRow, FrameLayout.LayoutParams(-2, -2))
         }
-        searchStrip.addView(recentScroll, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(14) })
+        searchStrip.addView(recentScroll, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(12) })
 
         statusPill = text("", 11.5f, color = TUNGSTEN).apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             maxWidth = dp(260)
-            setPadding(dp(10), dp(5), dp(10), dp(5))
+            setPadding(dp(10), dp(4), dp(10), dp(4))
             background = GradientDrawable().apply {
                 cornerRadius = dp(12).toFloat()
                 setColor(0xD91E1813.toInt())
-                setStroke(dp(1), 0x55F3D9B1)
+                setStroke(dp(1), 0x3DF3D9B1)
             }
             visibility = View.GONE
         }
         searchStrip.addView(statusPill, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
 
-        root.addView(searchStrip, FrameLayout.LayoutParams(dp((width - PAD * 2).toInt()), dp(44)).apply {
+        root.addView(searchStrip, FrameLayout.LayoutParams(dp((width - PAD * 2).toInt()), dp(34)).apply {
             leftMargin = dp(PAD); topMargin = dp(74)
         })
         showRecent()
@@ -306,18 +345,18 @@ class SearchActivity : Screen() {
         heroName = text("", SERIF_HERO, serif = true).onArt().apply {
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
-            maxWidth = dp(520)
+            maxWidth = dp(500)
         }
         val titleSlot = FrameLayout(this).apply {
             addView(heroName, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START))
             addView(heroLogo, FrameLayout.LayoutParams(dp(HERO_LOGO_W), dp(HERO_LOGO_H), Gravity.BOTTOM or Gravity.START))
         }
-        heroFacts = text("", 13.5f, color = TEXT).onArt().apply {
+        heroFacts = text("", 13f, color = TEXT).onArt().apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
         heroRatings = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        heroAbout = text("", BODY, color = TEXT_2).onArt().apply {
+        heroAbout = text("", 13.5f, color = TEXT_2).onArt().apply {
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
         }
@@ -327,15 +366,15 @@ class SearchActivity : Screen() {
                 gravity = Gravity.CENTER_VERTICAL
                 addView(heroFacts)
                 addView(heroRatings)
-            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-            addView(heroAbout, LinearLayout.LayoutParams(dp(HERO_W), -2).apply { topMargin = dp(6) })
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+            addView(heroAbout, LinearLayout.LayoutParams(dp(480), -2).apply { topMargin = dp(6) })
             visibility = View.INVISIBLE
         }
-        root.addView(hero, FrameLayout.LayoutParams(dp(560), -2).apply {
+        root.addView(hero, FrameLayout.LayoutParams(dp(520), -2).apply {
             leftMargin = dp(PAD); topMargin = dp(HERO_TOP)
         })
 
-        // Edge-to-edge full-width poster rails (~7.5 posters visible at once instead of 4.5).
+        // Edge-to-edge full-width poster rails (8 full posters visible with generous margins).
         results = column(Gravity.START).apply {
             clipChildren = false
             clipToPadding = false
@@ -359,6 +398,7 @@ class SearchActivity : Screen() {
         setContentView(root)
         root.viewTreeObserver.addOnGlobalFocusChangeListener { _, _ ->
             userMovedFocus = true
+            headerBar.animate().alpha(if (headerBar.hasFocus()) 1f else NAV_REST_ALPHA).setDuration(FOCUS_MS).start()
         }
 
         input.addTextChangedListener(object : TextWatcher {
@@ -424,13 +464,13 @@ class SearchActivity : Screen() {
 
     private fun header(): View {
         val profile = Profiles.active(this)
-        val bar = FrameLayout(this).apply { setPadding(dp(PAD), dp(18), dp(PAD), dp(6)) }
+        val bar = FrameLayout(this).apply { setPadding(dp(PAD), dp(16), dp(PAD), dp(6)) }
         val avatar = text(profileInitial(profile?.name), SMALL, bold = true, color = TUNGSTEN).apply {
             gravity = Gravity.CENTER
             contentDescription = getString(R.string.nav_profile)
-            val rest = glassOver(this, 20)
+            val rest = glassOver(this, 15, shade = FROST_NAV)
             fun style(focused: Boolean) {
-                background = if (focused) glass(20, true) else rest
+                background = if (focused) glass(15, true) else rest
                 setTextColor(TUNGSTEN)
                 grow(focused).start()
             }
@@ -457,29 +497,37 @@ class SearchActivity : Screen() {
                 }
             }
         }
-        bar.addView(avatar, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.CENTER_VERTICAL))
+        bar.addView(avatar, FrameLayout.LayoutParams(dp(30), dp(30), Gravity.START or Gravity.CENTER_VERTICAL))
 
         nav = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), dp(4), dp(4), dp(4))
-            background = glassOver(this, 20)
+            setPadding(dp(4), dp(3), dp(4), dp(3))
+            background = glassOver(this, 18, shade = FROST_NAV)
         }
-        val searchBtn = ImageView(this).apply {
+        val searchIconView = ImageView(this).apply {
             setImageResource(R.drawable.ic_search)
             imageTintList = ColorStateList.valueOf(TUNGSTEN)
-            setPadding(dp(7), dp(7), dp(7), dp(7))
+        }
+        val activeDot = View(this).apply {
+            background = rounded(TUNGSTEN, 2)
+        }
+        val searchBtn = FrameLayout(this).apply {
             contentDescription = getString(R.string.nav_search)
             isFocusable = true
-            background = glass(15, true)
+            addView(searchIconView, FrameLayout.LayoutParams(dp(16), dp(16), Gravity.CENTER))
+            addView(activeDot, FrameLayout.LayoutParams(dp(4), dp(4), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+                bottomMargin = dp(2)
+            })
             setOnFocusChangeListener { _, has ->
-                background = if (has) glass(15, true) else glass(15, false)
+                background = if (has) glass(15, true) else null
+                searchIconView.imageTintList = ColorStateList.valueOf(if (has) TEXT else TUNGSTEN)
             }
             setOnClickListener {
                 input.requestFocus()
                 showIme()
             }
         }
-        nav.addView(searchBtn, LinearLayout.LayoutParams(dp(30), dp(30)))
+        nav.addView(searchBtn, LinearLayout.LayoutParams(dp(36), dp(28)))
         updateNavTabs()
         authKey?.let { key ->
             background({ Stremio.savedAddons(key) ?: Stremio.addons(key) }) { r ->
@@ -488,7 +536,7 @@ class SearchActivity : Screen() {
                 updateNavTabs()
             }
         }
-        bar.addView(nav, FrameLayout.LayoutParams(-2, dp(38), Gravity.CENTER))
+        bar.addView(nav, FrameLayout.LayoutParams(-2, dp(34), Gravity.CENTER))
 
         bar.addView(TextClock(this).apply {
             format12Hour = "h:mm a"
@@ -662,8 +710,8 @@ class SearchActivity : Screen() {
         var firstChip: View? = null
         values.forEach { query ->
             val chipView = chip(query).apply {
-                textSize = SMALL
-                maxWidth = dp(148)
+                textSize = 11.5f
+                maxWidth = dp(132)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 contentDescription = getString(R.string.search_recent_hint, query)
@@ -692,7 +740,7 @@ class SearchActivity : Screen() {
                 }
             }
             if (firstChip == null) firstChip = chipView
-            recentRow.addView(chipView, LinearLayout.LayoutParams(-2, dp(28)).apply { marginEnd = dp(8) })
+            recentRow.addView(chipView, LinearLayout.LayoutParams(-2, dp(24)).apply { marginEnd = dp(6) })
         }
         if (restoreFocus) (firstChip ?: input).requestFocus()
     }
@@ -720,7 +768,7 @@ class SearchActivity : Screen() {
             setPadding(dp(PAD), dp(26), dp(PAD), 0)
             clipChildren = false
         }
-        repeat(7) { idx ->
+        repeat(8) { idx ->
             val placeholder = View(this).apply {
                 background = rounded(CARD_PLACEHOLDER, CARD_RADIUS)
             }
@@ -954,13 +1002,13 @@ class SearchActivity : Screen() {
             group.addView(LinearLayout(this).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(PAD), 0, dp(PAD), 0)
-                addView(text(label, 16f, bold = true).onArt())
+                addView(text(label, 15f, bold = true).onArt())
                 addView(text(list.size.toString(), SMALL, color = TEXT_2).onArt(),
                     LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
-            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
-            val caption = caption("", shade = FROST_DENSE).apply {
+            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+            val caption = text("", 13f, bold = false, color = TEXT).onArt().apply {
                 visibility = View.INVISIBLE
-                maxWidth = dp(340)
+                maxWidth = dp(380)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.MIDDLE
             }
@@ -968,9 +1016,9 @@ class SearchActivity : Screen() {
                 screen = this,
                 cardGapPx = dp(CARD_GAP_RAIL),
                 paddingStartPx = dp(PAD),
-                paddingTopPx = dp(10),
+                paddingTopPx = dp(9),
                 paddingEndPx = dp(PAD),
-                paddingBottomPx = dp(10),
+                paddingBottomPx = dp(9),
                 rightFadePx = dp(40),
                 stopAtStart = true,
                 cullLeft = true,
@@ -988,8 +1036,8 @@ class SearchActivity : Screen() {
                 rail.appendCard(c)
             }
             if (currentRow == 0) firstRowCards = rowCards
-            group.addView(rail.scroller, LinearLayout.LayoutParams(-1, dp(SEARCH_POSTER_H + 20)))
-            group.addView(caption, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
+            group.addView(rail.scroller, LinearLayout.LayoutParams(-1, dp(SEARCH_POSTER_H + 18)))
+            group.addView(caption, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
             results.addView(group, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(20) })
         }
         (posters.take(Images.THREADS) + posters.drop(Images.THREADS).asReversed()).forEach { it() }
@@ -1080,6 +1128,24 @@ class SearchActivity : Screen() {
                 }
                 heroLogo.visibility = View.VISIBLE
                 heroName.visibility = View.GONE
+                val bmp = (d as? BitmapDrawable)?.bitmap
+                if (bmp != null) {
+                    background({
+                        runCatching {
+                            if (samplePixels(bmp, 24, 12)?.let(::needsDarkLogoLift) != true) return@runCatching null
+                            val copy = bmp.copy(Bitmap.Config.ARGB_8888, true) ?: return@runCatching null
+                            val pixels = IntArray(copy.width * copy.height)
+                            copy.getPixels(pixels, 0, copy.width, 0, 0, copy.width, copy.height)
+                            for (i in pixels.indices) pixels[i] = liftDarkLogoPixel(pixels[i])
+                            copy.setPixels(pixels, 0, copy.width, 0, 0, copy.width, copy.height)
+                            copy
+                        }.getOrNull()
+                    }) { result ->
+                        val lifted = result.getOrNull() ?: return@background
+                        if (focused === meta) heroLogo.setImageBitmap(lifted)
+                        else lifted.recycle()
+                    }
+                }
             }
         }
         val length = if (hasEpisodes(meta.type, meta.videos)) {
@@ -1111,12 +1177,13 @@ class SearchActivity : Screen() {
         const val TYPING_PAUSE = 850L
         const val MIN_AUTO_SEARCH_LEN = 2
         const val SEARCH_CACHE_TTL_MS = 5 * 60_000L
-        const val HERO_TOP = 122
-        const val HERO_LOGO_W = 400
-        const val HERO_LOGO_H = 88
-        const val RESULTS_TOP = 294
-        const val SEARCH_POSTER_W = 102
-        const val SEARCH_POSTER_H = 153
+        const val HEADER_H = 70
+        const val HERO_TOP = 128
+        const val HERO_LOGO_W = 340
+        const val HERO_LOGO_H = 68
+        const val RESULTS_TOP = 286
+        const val SEARCH_POSTER_W = 92
+        const val SEARCH_POSTER_H = 138
         const val VOICE_REQUEST = 101
 
         val searchCache = object : LinkedHashMap<String, CachedSearch>(24, 0.75f, true) {

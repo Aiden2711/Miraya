@@ -1,6 +1,7 @@
 package dev.alder
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import androidx.media3.common.MimeTypes
 import org.junit.Test
@@ -370,6 +371,23 @@ class ScreenDesignTest {
         assertEquals(0 to 0, fitLogoBounds(0, 100, 400, 88))
         assertEquals(0 to 0, fitLogoBounds(100, -5, 400, 88))
         assertEquals(0 to 0, fitLogoBounds(100, 50, 0, 88))
+    }
+
+    @Test fun darkLogoLiftBrightensBlackTextAndPreservesAccents() {
+        val black = 0xFF000000.toInt()
+        val red = 0xFFDC1414.toInt()
+        val white = 0xFFFAFAFA.toInt()
+        val gold = 0xFFF3D9B1.toInt()
+        val transparent = 0x00000000
+
+        // Black text + red accent (like "Realmente amor"): triggers lift, black lifts to warm white, red stays untouched.
+        assertTrue(needsDarkLogoLift(intArrayOf(black, black, red, transparent)))
+        assertEquals(0xFFF3EEE6.toInt(), liftDarkLogoPixel(black))
+        assertEquals(red, liftDarkLogoPixel(red))
+        assertEquals(transparent, liftDarkLogoPixel(transparent))
+
+        // Bright white/gold logo does not trigger lift.
+        assertFalse(needsDarkLogoLift(intArrayOf(white, gold, transparent)))
     }
 
     @Test fun episodeDateUsesOnlyValidAvailableDates() {
