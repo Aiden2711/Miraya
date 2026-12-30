@@ -3171,6 +3171,7 @@ class MainActivity : Screen() {
         prefs.edit().putString("seenVersion", version).apply()
         val info = packageManager.getPackageInfo(packageName, 0)
         if (seen == null && info.firstInstallTime == info.lastUpdateTime) return // installed, not updated
+        if (!Settings.showWhatsNew(this)) return
         whatsNew(version, quiet = true)
     }
 

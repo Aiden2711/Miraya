@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.text.Editable
+import android.text.InputType
 import android.text.TextUtils
 import android.text.TextWatcher
 import android.view.Gravity
@@ -99,6 +100,7 @@ class SearchActivity : Screen() {
     private var rendered: String? = null // [searchRenderKey] of what's on screen
     private var request = 0
     private var userMovedFocus = false
+    private var imeShownOnLaunch = false
     private val searchTasks = mutableListOf<Future<*>>()
     private val typed = Runnable { search(false) }
     override val backdrop get() = art
@@ -142,8 +144,11 @@ class SearchActivity : Screen() {
             setHintTextColor(TEXT_3)
             setTextColor(TEXT)
             textSize = BODY
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setSingleLine()
             imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            isFocusable = true
+            isFocusableInTouchMode = true
             showSoftInputOnFocus = true
             background = null
             setPadding(dp(10), 0, dp(5), 0)
@@ -262,14 +267,35 @@ class SearchActivity : Screen() {
             search(true)
             true
         }
-        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN)
+        window.setSoftInputMode(
+            android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or
+                android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+        )
         input.post { input.requestFocus() }
         search(false)
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && !imeShownOnLaunch && ::input.isInitialized) {
+            imeShownOnLaunch = true
+            input.post {
+                if (currentFocus === input || input.requestFocus()) showIme()
+            }
+        }
+    }
+
     private fun showIme() {
-        (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager)
-            .showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
+        input.requestFocus()
+        // FireTVIME ignores SHOW_IMPLICIT; flag 0 sends SHOW_EXPLICIT so the Fire OS keyboard opens reliably.
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+        if (!imm.showSoftInput(input, 0)) {
+            input.postDelayed({
+                if (!isFinishing && currentFocus === input) {
+                    imm.showSoftInput(input, 0)
+                }
+            }, 120L)
+        }
     }
 
     private fun hideIme() {
@@ -417,6 +443,10 @@ class SearchActivity : Screen() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (::input.isInitialized && currentFocus === input && event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER && event.hasNoModifiers()) {
+            if (event.action == KeyEvent.ACTION_UP) showIme()
+            return true
+        }
         if (::input.isInitialized && searchFieldEnter(currentFocus === input, event.keyCode, event.action, event.hasNoModifiers())) {
             if (event.action == KeyEvent.ACTION_UP) {
                 hideIme()

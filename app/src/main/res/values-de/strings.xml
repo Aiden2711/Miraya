@@ -28,6 +28,9 @@
     <string name="whats_new_example_player">Beispiel für einen externen Player</string>
     <string name="whats_new_group">Neu</string>
     <string name="whats_new_highlights_short">Highlights</string>
+    <string name="whats_new_dont_show">Nicht mehr anzeigen</string>
+    <string name="whats_new_auto">Neuigkeiten nach Updates zeigen</string>
+    <string name="whats_new_auto_hint">Zeigt die Miraya-Änderungen einmalig automatisch nach jedem Update an.</string>
 
     <!-- Home -->
     <string name="tab_home">Start</string>

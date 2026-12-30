@@ -1104,27 +1104,37 @@ abstract class Screen : Activity() {
         right.addView(listScroll, LinearLayout.LayoutParams(-1, 0, 1f))
         right.addView(View(this).apply { setBackgroundColor(0x40DFB886) }, LinearLayout.LayoutParams(-1, dp(1)))
         val gotIt = pill(R.string.action_got_it).apply { setOnClickListener { dialog.dismiss() } }
+        val dontShow = chip(R.string.whats_new_dont_show).apply {
+            setOnClickListener {
+                Settings.setShowWhatsNew(this@Screen, false)
+                dialog.dismiss()
+            }
+        }
+        val buttons = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(gotIt)
+            addView(dontShow, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
+        }
         val hints = LinearLayout(this).apply {
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
             addView(keyHint("↑ ↓", getString(R.string.key_browse)))
             addView(keyHint(getString(R.string.key_back), getString(R.string.key_exit)), LinearLayout.LayoutParams(-2, -2).apply {
                 marginStart = dp(8)
             })
         }
-        right.addView(LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            addView(gotIt)
-            addView(hints, LinearLayout.LayoutParams(0, -2, 1f))
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
-        // Long translated hints may need the width beneath the button at Large text size.
+        right.addView(buttons, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
+        right.addView(hints, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        // Long translated labels can stack the two buttons cleanly at Large text size.
         right.addOnLayoutChangeListener { _, l, _, r, _, oldL, _, oldR, _ ->
             if (r - l == oldR - oldL) return@addOnLayoutChangeListener
-            hints.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
             gotIt.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-            val stacked = hints.measuredWidth + gotIt.measuredWidth > r - l - right.paddingStart - right.paddingEnd
-            val footer = hints.parent as LinearLayout
-            footer.orientation = if (stacked) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-            hints.layoutParams = if (stacked) LinearLayout.LayoutParams(-1, -2) else LinearLayout.LayoutParams(0, -2, 1f)
+            dontShow.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+            val stacked = gotIt.measuredWidth + dontShow.measuredWidth + dp(8) > r - l - right.paddingStart - right.paddingEnd
+            buttons.orientation = if (stacked) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            buttons.gravity = if (stacked) Gravity.START else Gravity.CENTER_VERTICAL
+            dontShow.layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
+                if (stacked) topMargin = dp(6) else marginStart = dp(8)
+            }
         }
 
         val thumbnails = HashMap<String, Bitmap?>()

@@ -28,6 +28,9 @@
     <string name="whats_new_example_player">बाहरी प्लेयर का उदाहरण</string>
     <string name="whats_new_group">नया</string>
     <string name="whats_new_highlights_short">खास बातें</string>
+    <string name="whats_new_dont_show">फिर न दिखाएँ</string>
+    <string name="whats_new_auto">अपडेट के बाद नया क्या है दिखाएँ</string>
+    <string name="whats_new_auto_hint">हर अपडेट के बाद Miraya के बदलाव एक बार अपने आप दिखाता है।</string>
 
     <!-- Home -->
     <string name="tab_home">होम</string>

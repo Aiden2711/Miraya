@@ -28,6 +28,9 @@
     <string name="whats_new_example_player">مثال على مشغّل خارجي</string>
     <string name="whats_new_group">جديد</string>
     <string name="whats_new_highlights_short">أبرز التغييرات</string>
+    <string name="whats_new_dont_show">عدم الإظهار مجدداً</string>
+    <string name="whats_new_auto">إظهار الجديد بعد التحديثات</string>
+    <string name="whats_new_auto_hint">يعرض ملاحظات إصدار Miraya تلقائياً مرة واحدة بعد كل تحديث.</string>
 
     <!-- Home -->
     <string name="tab_home">الرئيسية</string>

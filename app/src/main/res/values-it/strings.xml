@@ -28,6 +28,9 @@
     <string name="whats_new_example_player">Esempio di lettore esterno</string>
     <string name="whats_new_group">Novità</string>
     <string name="whats_new_highlights_short">In evidenza</string>
+    <string name="whats_new_dont_show">Non mostrare più</string>
+    <string name="whats_new_auto">Mostra novità dopo gli aggiornamenti</string>
+    <string name="whats_new_auto_hint">Mostra automaticamente le note di rilascio di Miraya una volta dopo ogni aggiornamento.</string>
 
     <!-- Home -->
     <string name="tab_home">Home</string>

@@ -93,6 +93,8 @@ object Settings {
     fun episodeBadges(c: Context) = prefs(c).getString("episodeBadges", "aired").orEmpty().ifEmpty { "aired" }
     fun mdblistKey(c: Context) = prefs(c).getString("mdblistKey", "").orEmpty()
     fun setMdblistKey(c: Context, key: String) = prefs(c).edit().putString("mdblistKey", key.trim()).apply()
+    fun showWhatsNew(c: Context) = prefs(c).getBoolean("showWhatsNew", true)
+    fun setShowWhatsNew(c: Context, show: Boolean) = prefs(c).edit().putBoolean("showWhatsNew", show).apply()
     /** Letterboxd is asked for only when it can show: a film, a key, and a pick that includes it. */
     fun wantsLetterboxd(c: Context, type: String, id: String) =
         type == "movie" && id.startsWith("tt") && ratings(c) != "imdb" && mdblistKey(c).isNotEmpty()
@@ -663,6 +665,8 @@ class SettingsActivity : Screen() {
                 if (hasWhatsNew(Updates.mine(this))) {
                     actionRow(getString(R.string.whats_new), getString(R.string.version, Updates.mine(this)), getString(R.string.whats_new_hint)) { whatsNew() }
                 }
+                choiceRow(Choice("showWhatsNew", getString(R.string.whats_new_auto), getString(R.string.whats_new_auto_hint),
+                    listOf(true to on, false to off)))
                 // Only while a crash waits to be sent: answered "No" on Home, or the send failed.
                 if (Crashes.sendable(this)) actionRow(getString(R.string.report_send), "", getString(R.string.report_send_hint)) {
                     sendReport { showGroup(Group.ABOUT) }

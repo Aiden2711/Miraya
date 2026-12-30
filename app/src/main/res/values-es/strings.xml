@@ -28,6 +28,9 @@
     <string name="whats_new_example_player">Ejemplo de reproductor externo</string>
     <string name="whats_new_group">Novedades</string>
     <string name="whats_new_highlights_short">Destacados</string>
+    <string name="whats_new_dont_show">No volver a mostrar</string>
+    <string name="whats_new_auto">Mostrar novedades al actualizar</string>
+    <string name="whats_new_auto_hint">Muestra los cambios de Miraya automáticamente una vez tras cada actualización.</string>
 
     <!-- Home -->
     <string name="tab_home">Inicio</string>
