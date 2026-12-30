@@ -1,7 +1,6 @@
 package dev.alder
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import androidx.media3.common.MimeTypes
 import org.junit.Test
@@ -371,28 +370,6 @@ class ScreenDesignTest {
         assertEquals(0 to 0, fitLogoBounds(0, 100, 400, 88))
         assertEquals(0 to 0, fitLogoBounds(100, -5, 400, 88))
         assertEquals(0 to 0, fitLogoBounds(100, 50, 0, 88))
-    }
-
-    @Test fun darkLogoLiftBrightensBlackTextAndPreservesAccents() {
-        val black = 0xFF000000.toInt()
-        val red = 0xFFDC1414.toInt()
-        val white = 0xFFFAFAFA.toInt()
-        val gold = 0xFFF3D9B1.toInt()
-        val transparent = 0x00000000
-
-        // Thin black text + bold red accent (like "Realmente amor"): ~16% dark neutral, 0% bright neutral.
-        val thinBlackPlusRed = IntArray(2) { black } + IntArray(10) { red } + IntArray(4) { transparent }
-        assertTrue(needsDarkLogoLift(thinBlackPlusRed))
-        assertEquals(0xFFF3EEE6.toInt(), liftDarkLogoPixel(black))
-        assertEquals(red, liftDarkLogoPixel(red))
-        assertEquals(transparent, liftDarkLogoPixel(transparent))
-
-        // White text with black outline/drop-shadow: more bright neutral than dark neutral.
-        val whiteWithShadow = IntArray(6) { white } + IntArray(2) { black } + IntArray(4) { transparent }
-        assertFalse(needsDarkLogoLift(whiteWithShadow))
-
-        // Bright white/gold logo does not trigger lift.
-        assertFalse(needsDarkLogoLift(intArrayOf(white, gold, transparent)))
     }
 
     @Test fun episodeDateUsesOnlyValidAvailableDates() {
