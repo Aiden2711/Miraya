@@ -788,6 +788,11 @@ internal fun parseImdbCertificate(json: JSONObject): String? =
 
 private val imdbCertificateCache = java.util.concurrent.ConcurrentHashMap<String, String>()
 
+internal fun clearAddonSessionCaches() {
+    imdbCertificateCache.clear()
+    imdbTrailerCache.clear()
+}
+
 internal fun imdbCertificate(imdbId: String): String? {
     if (!imdbId.startsWith("tt")) return null
     imdbCertificateCache[imdbId]?.let { return it }

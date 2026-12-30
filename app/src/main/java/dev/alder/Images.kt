@@ -25,25 +25,32 @@ object Images {
     // On API 23-25 bitmaps live in the Java heap instead of GPU memory, so halve the cache share there.
     // Fixed budgets tuned for 2 GB RAM / 32-bit Fire TV Stick 4K Max 2nd Gen (AFTKRT, 384m largeHeap).
     private val softwareBitmaps = android.os.Build.VERSION.SDK_INT < 26
-    private val cards = store(if (softwareBitmaps) 14L * 1024 * 1024 else 28L * 1024 * 1024)
-    private val screens = store(if (softwareBitmaps) 8L * 1024 * 1024 else 16L * 1024 * 1024)
+    private val cards = store(if (softwareBitmaps) 12L * 1024 * 1024 else 20L * 1024 * 1024)
+    private val screens = store(if (softwareBitmaps) 6L * 1024 * 1024 else 12L * 1024 * 1024)
     private fun cache(widthPx: Int) = if (widthPx > 1000) screens else cards
 
     /** Frees backdrop art and trims poster cache when entering the video player on 2 GB devices. */
     fun trimForPlayback() {
         screens.evictAll()
-        cards.trimToSize(8 * 1024 * 1024)
+        cards.trimToSize(4 * 1024 * 1024)
     }
 
-    /** Responds to OS memory-pressure callbacks so Fire OS does not kill Mirto in the background or mid-playback. */
+    /** Frees full-screen backdrop cache immediately (e.g. once video playback starts). */
+    fun evictScreens() {
+        screens.evictAll()
+    }
+
+    /** Responds to OS memory-pressure callbacks so Fire OS does not kill Miraya in the background or mid-playback. */
     fun trimMemory(level: Int) {
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE) {
             screens.evictAll()
         }
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
-            cards.trimToSize(8 * 1024 * 1024)
+            cards.trimToSize(4 * 1024 * 1024)
         }
-        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
+            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
+        ) {
             screens.evictAll()
             cards.evictAll()
         }

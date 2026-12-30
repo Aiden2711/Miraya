@@ -14,6 +14,11 @@ class App : android.app.Application() {
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         Images.trimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            Tmdb.trimMemory()
+            clearAddonSessionCaches()
+            SearchActivity.clearSearchCache()
+        }
     }
 }
 

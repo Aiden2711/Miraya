@@ -49,6 +49,7 @@ import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.exoplayer.upstream.DefaultAllocator
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ExtractorsFactory
@@ -481,6 +482,8 @@ class PlayerActivity : Screen() {
         }
         if (sources.isEmpty() && isTrailer) return finish()
         Images.trimForPlayback()
+        Tmdb.trimMemory()
+        SearchActivity.clearSearchCache()
         decodeAudio = Settings.decodeAudio(this)
         speed = if (isTrailer || isLiveType(type)) 1f else Settings.titleChoice(this, metaId)?.speed?.takeIf { it in SPEEDS } ?: 1f // kept per title, like audio and subtitles
         dialogueProcessor.enabled = Settings.clearDialogue(this)
@@ -507,10 +510,16 @@ class PlayerActivity : Screen() {
             }
         }.setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON) // ffmpeg after the TV's own decoders
             .setEnableDecoderFallback(true)
-        // Start after 2 s of video and 4 s after a stall, not 1 s and 2 s: big files stall again at once on 2 s.
-        val load = DefaultLoadControl.Builder().setBufferDurationsMs(DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
-            DefaultLoadControl.DEFAULT_MAX_BUFFER_MS, 2_000, 4_000)
-            .setTargetBufferBytes(bufferBytesFor(Runtime.getRuntime().maxMemory())).build()
+            .forceEnableMediaCodecAsynchronousQueueing()
+        // Tuned for Fire TV Stick 4K Max 2nd Gen (2 GB RAM): trimOnReset frees 64 KB chunks immediately on seeks/switches,
+        // faster 1.5 s start / 3 s rebuffer, strict byte cap on 4K remuxes, and 10 s back-buffer for instant rewind.
+        val load = DefaultLoadControl.Builder()
+            .setAllocator(DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE))
+            .setBufferDurationsMs(15_000, 35_000, 1_500, 3_000)
+            .setTargetBufferBytes(bufferBytesFor(Runtime.getRuntime().maxMemory()))
+            .setPrioritizeTimeOverSizeThresholds(false)
+            .setBackBuffer(10_000, false)
+            .build()
         val selector = DefaultTrackSelector(this).apply {
             setParameters(buildUponParameters().setAllowInvalidateSelectionsOnRendererCapabilitiesChange(true))
         }
@@ -1003,8 +1012,9 @@ class PlayerActivity : Screen() {
                 backdropArt.visibility = View.GONE
                 backdropArt.setImageDrawable(null)
                 backdropArt.tag = null
-            }
-            backdropShade.exit(PAGE_MS).alpha(0f).withEndAction { backdropShade.visibility = View.GONE }
+                Images.evictScreens()
+            }.start()
+            backdropShade.exit(PAGE_MS).alpha(0f).withEndAction { backdropShade.visibility = View.GONE }.start()
         }
     }
 
@@ -1150,6 +1160,7 @@ class PlayerActivity : Screen() {
             }
         }
         val http = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true).setDefaultRequestProperties(src.headers)
+            .setConnectTimeoutMs(10_000)
             .setReadTimeoutMs(src.readTimeoutMs)
         val item = MediaItem.Builder().setUri(src.url).apply { if (asHls) setMimeType(MimeTypes.APPLICATION_M3U8) }
             .setSubtitleConfigurations(listOfNotNull(chosenSub?.let {
@@ -2142,11 +2153,14 @@ class PlayerActivity : Screen() {
         markers = TimelineMarkers.merge(mkvChapters, segments, outroAt, duration)
         bar.setMarkers(markers)
         if (shown) updateProgress()
+        if (started && (segments.isNotEmpty() || outroAt > 0L)) checkSegments()
     }
 
     private fun checkSegments() {
         main.removeCallbacks(skipTask)
-        if (!started || player.isCurrentMediaItemLive) return run { main.postDelayed(skipTask, 500) }
+        if (player.isCurrentMediaItemLive) return
+        if (!started) return run { main.postDelayed(skipTask, 500) }
+        if (segments.isEmpty() && outroAt <= 0L) return
         val position = player.currentPosition
         val now = segments.firstOrNull { position >= it.startMs && position < it.endMs - 1_000 && it !in skipped }
         if (now == null || shown) skip.visibility = View.GONE
@@ -2160,7 +2174,7 @@ class PlayerActivity : Screen() {
         if (now != null && skip.tag === now && System.currentTimeMillis() - skipShownAt > SKIP_SHOWN) { skipped += now; skip.visibility = View.GONE }
         if (outroAt > 0 && position >= outroAt && player.duration - position < 60_000 &&
             !upNextDismissed && upNextPanel.visibility != View.VISIBLE && player.duration > 0) showUpNext()
-        main.postDelayed(skipTask, 500)
+        main.postDelayed(skipTask, if (player.isPlaying) 500L else 1_500L)
     }
 
     // ---------- player controls ----------

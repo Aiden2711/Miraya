@@ -14,6 +14,13 @@ object Tmdb {
     private val creditsCache = ConcurrentHashMap<String, Set<String>>()
     private val similarCache = ConcurrentHashMap<String, List<Meta>>()
     private val languagesCache = ConcurrentHashMap<String, List<Pair<String, String>>>()
+    private const val MAX_CACHE_ENTRIES = 80
+
+    fun trimMemory() {
+        memoryCache.clear()
+        creditsCache.clear()
+        similarCache.clear()
+    }
 
     fun cast(imdbId: String, type: String): List<CastMember> {
         if (!imdbId.startsWith("tt")) return emptyList()
@@ -68,6 +75,7 @@ object Tmdb {
             }
 
             val list = (directors.distinctBy { it.name } + actors.distinctBy { it.name })
+            if (memoryCache.size >= MAX_CACHE_ENTRIES) memoryCache.clear()
             list.also { memoryCache[imdbId] = it }
         }.getOrDefault(emptyList())
     }
@@ -116,6 +124,7 @@ object Tmdb {
                     }
                 }
             }
+            if (creditsCache.size >= MAX_CACHE_ENTRIES) creditsCache.clear()
             set.also { creditsCache[cacheKey] = it }
         }.getOrDefault(emptySet())
     }
@@ -205,7 +214,12 @@ object Tmdb {
             }).map { runCatching { it.get() }.getOrNull() }
             found.zip(ids).mapNotNull { (t, imdb) ->
                 imdb?.takeIf { it != imdbId }?.let { discoverMeta(t, it, media == "movie", genreNames) }
-            }.also { if (it.isNotEmpty()) similarCache[cacheKey] = it }
+            }.also {
+                if (it.isNotEmpty()) {
+                    if (similarCache.size >= MAX_CACHE_ENTRIES) similarCache.clear()
+                    similarCache[cacheKey] = it
+                }
+            }
         }.getOrDefault(emptyList())
     }
 

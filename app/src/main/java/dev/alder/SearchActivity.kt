@@ -930,6 +930,32 @@ class SearchActivity : Screen() {
         }
     }
 
+    override fun onStop() {
+        super.onStop()
+        stopSkeleton()
+        cancelSearchTasks()
+        if (::art.isInitialized) {
+            art.animate().cancel()
+            art.setImageDrawable(null)
+            art.tag = null
+            artBack.setImageDrawable(null)
+            artBack.tag = null
+            clearFrost()
+        }
+        cards.forEach { it.unload() }
+    }
+
+    override fun onRestart() {
+        super.onRestart()
+        cards.forEach { it.load() }
+        if (::art.isInitialized) {
+            focused?.let { current ->
+                focused = null
+                show(current)
+            }
+        }
+    }
+
     override fun onDestroy() {
         stopSkeleton()
         cancelSearchTasks()
@@ -1114,7 +1140,7 @@ class SearchActivity : Screen() {
 
     private data class CachedSearch(val sections: Map<String, List<Meta>>, val savedAtMs: Long)
 
-    private companion object {
+    internal companion object {
         const val RECENT = 6
         const val PER_TYPE = 24
         const val TYPING_PAUSE = 850L
@@ -1129,8 +1155,12 @@ class SearchActivity : Screen() {
         const val SEARCH_POSTER_H = 138
         const val VOICE_REQUEST = 101
 
-        val searchCache = object : LinkedHashMap<String, CachedSearch>(24, 0.75f, true) {
+        private val searchCache = object : LinkedHashMap<String, CachedSearch>(24, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedSearch>?): Boolean = size > 24
+        }
+
+        internal fun clearSearchCache() {
+            synchronized(searchCache) { searchCache.clear() }
         }
 
         // Cached daemon pool so a slow add-on stuck in readTimeout on a previous search never queues a new search.

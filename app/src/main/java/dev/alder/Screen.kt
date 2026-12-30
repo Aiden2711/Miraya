@@ -139,7 +139,7 @@ abstract class Screen : Activity() {
         val appCacheDir = cacheDir
         Http.saved = java.io.File(appCacheDir, "answers")
         pool.execute {
-            runCatching { android.net.http.HttpResponseCache.install(java.io.File(appCacheDir, "http"), 250L * 1024 * 1024) }
+            runCatching { android.net.http.HttpResponseCache.install(java.io.File(appCacheDir, "http"), 128L * 1024 * 1024) }
             Http.trimCache()
         }
     }

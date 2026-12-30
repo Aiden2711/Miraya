@@ -294,6 +294,10 @@ class MainActivity : Screen() {
     private val metaFetchedAt = mutableMapOf<String, Long>()
 
     private fun cacheMeta(id: String, meta: Meta, fetchedAtMs: Long = System.currentTimeMillis()) {
+        if (metas.size >= 120 && id !in metas) {
+            val toDrop = metaFetchedAt.entries.sortedBy { it.value }.take(20).map { it.key }
+            toDrop.forEach { metas.remove(it); metaFetchedAt.remove(it) }
+        }
         metas[id] = meta
         metaFetchedAt[id] = fetchedAtMs
     }
@@ -324,8 +328,7 @@ class MainActivity : Screen() {
      * a third of this TV's frame time.
      */
     private val shaded = Images.Look("shaded") { src ->
-        val w = artW
-        val h = resources.displayMetrics.heightPixels
+        val (w, h) = cappedBackdropSize(artW, resources.displayMetrics.heightPixels)
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         val scale = maxOf(w / src.width.toFloat(), h / src.height.toFloat())
@@ -343,8 +346,7 @@ class MainActivity : Screen() {
      * top left, where a film's title goes), shaded like any other art. A logo without colour leaves the plain base.
      */
     private val washed = Images.Look("washed") { src ->
-        val w = artW
-        val h = resources.displayMetrics.heightPixels
+        val (w, h) = cappedBackdropSize(artW, resources.displayMetrics.heightPixels)
         val tint = samplePixels(src, 24, 24)?.let(::logoTint)
         src.recycle()
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -727,6 +729,14 @@ class MainActivity : Screen() {
         main.removeCallbacks(idle)
         main.removeCallbacks(idleDim)
         main.removeCallbacks(advance)
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            answers.clear()
+            discoverLists.clear()
+        }
     }
 
     override fun onStop() {
@@ -3243,6 +3253,13 @@ class MainActivity : Screen() {
         const val ADVANCE = 20_000L // ms each cinema title shows
         const val REVEAL_WAIT = 1200L // ms the cinema waits for a title's art and logo before showing its words anyway
     }
+}
+
+internal fun cappedBackdropSize(screenW: Int, screenH: Int, maxW: Int = 1280): Pair<Int, Int> {
+    if (screenW <= 0 || screenH <= 0 || maxW <= 0) return 0 to 0
+    val w = minOf(screenW, maxW)
+    val h = maxOf(1, (w.toLong() * screenH / screenW).toInt())
+    return w to h
 }
 
 /** A catalog type's tab name: Anime in the viewer's language, any other type as the add-on writes it. */

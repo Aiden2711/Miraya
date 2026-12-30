@@ -372,6 +372,14 @@ class ScreenDesignTest {
         assertEquals(0 to 0, fitLogoBounds(100, 50, 0, 88))
     }
 
+    @Test fun cappedBackdropSizeLimitsTo720pAspectRatio() {
+        assertEquals(1280 to 720, cappedBackdropSize(1920, 1080))
+        assertEquals(1280 to 720, cappedBackdropSize(3840, 2160))
+        assertEquals(1280 to 720, cappedBackdropSize(1280, 720))
+        assertEquals(960 to 540, cappedBackdropSize(960, 540))
+        assertEquals(0 to 0, cappedBackdropSize(0, 1080))
+    }
+
     @Test fun episodeDateUsesOnlyValidAvailableDates() {
         assertEquals("25 Sep 2013", episodeDate("2013-09-25T00:00:00.000Z", java.util.Locale.US))
         assertEquals(null, episodeDate("2013-02-30"))
