@@ -67,22 +67,26 @@ internal fun fitLogoBounds(srcW: Int, srcH: Int, maxW: Int, maxH: Int): Pair<Int
     return w to h
 }
 
-/** True when at least 35% of opaque logo pixels are dark neutral tones that vanish on the dark cinema scrim. */
+/** True when a logo has thin or dominant dark neutral lettering (e.g. black text with a colored accent) that vanishes on the dark scrim. */
 internal fun needsDarkLogoLift(pixels: IntArray): Boolean {
     var opaque = 0
     var darkNeutral = 0
+    var brightNeutral = 0
     for (argb in pixels) {
         val a = argb ushr 24 and 0xFF
-        if (a < 128) continue
+        if (a < 64) continue
         opaque++
         val r = argb ushr 16 and 0xFF
         val g = argb ushr 8 and 0xFF
         val b = argb and 0xFF
         val chroma = maxOf(r, g, b) - minOf(r, g, b)
         val lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0
-        if (chroma <= 55 && lum < 0.30) darkNeutral++
+        if (chroma <= 55) {
+            if (lum < 0.32) darkNeutral++
+            else if (lum >= 0.55) brightNeutral++
+        }
     }
-    return opaque > 0 && darkNeutral * 100 / opaque >= 35
+    return opaque > 0 && darkNeutral * 100 / opaque >= 12 && darkNeutral > brightNeutral
 }
 
 /** Lifts dark neutral logo pixels toward warm white while leaving bright and saturated accent colors untouched. */
@@ -94,8 +98,8 @@ internal fun liftDarkLogoPixel(argb: Int): Int {
     val b = argb and 0xFF
     val chroma = maxOf(r, g, b) - minOf(r, g, b)
     val lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0
-    if (chroma <= 55 && lum < 0.35) {
-        val t = (1.0 - lum / 0.35).coerceIn(0.0, 1.0)
+    if (chroma <= 55 && lum < 0.38) {
+        val t = (1.0 - lum / 0.38).coerceIn(0.0, 1.0)
         val nr = (r + (243 - r) * t).roundToInt().coerceIn(0, 255)
         val ng = (g + (238 - g) * t).roundToInt().coerceIn(0, 255)
         val nb = (b + (230 - b) * t).roundToInt().coerceIn(0, 255)
@@ -1132,10 +1136,13 @@ class SearchActivity : Screen() {
                 if (bmp != null) {
                     background({
                         runCatching {
-                            if (samplePixels(bmp, 24, 12)?.let(::needsDarkLogoLift) != true) return@runCatching null
                             val copy = bmp.copy(Bitmap.Config.ARGB_8888, true) ?: return@runCatching null
                             val pixels = IntArray(copy.width * copy.height)
                             copy.getPixels(pixels, 0, copy.width, 0, 0, copy.width, copy.height)
+                            if (!needsDarkLogoLift(pixels)) {
+                                copy.recycle()
+                                return@runCatching null
+                            }
                             for (i in pixels.indices) pixels[i] = liftDarkLogoPixel(pixels[i])
                             copy.setPixels(pixels, 0, copy.width, 0, 0, copy.width, copy.height)
                             copy

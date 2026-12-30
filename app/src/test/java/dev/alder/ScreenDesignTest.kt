@@ -380,11 +380,16 @@ class ScreenDesignTest {
         val gold = 0xFFF3D9B1.toInt()
         val transparent = 0x00000000
 
-        // Black text + red accent (like "Realmente amor"): triggers lift, black lifts to warm white, red stays untouched.
-        assertTrue(needsDarkLogoLift(intArrayOf(black, black, red, transparent)))
+        // Thin black text + bold red accent (like "Realmente amor"): ~16% dark neutral, 0% bright neutral.
+        val thinBlackPlusRed = IntArray(2) { black } + IntArray(10) { red } + IntArray(4) { transparent }
+        assertTrue(needsDarkLogoLift(thinBlackPlusRed))
         assertEquals(0xFFF3EEE6.toInt(), liftDarkLogoPixel(black))
         assertEquals(red, liftDarkLogoPixel(red))
         assertEquals(transparent, liftDarkLogoPixel(transparent))
+
+        // White text with black outline/drop-shadow: more bright neutral than dark neutral.
+        val whiteWithShadow = IntArray(6) { white } + IntArray(2) { black } + IntArray(4) { transparent }
+        assertFalse(needsDarkLogoLift(whiteWithShadow))
 
         // Bright white/gold logo does not trigger lift.
         assertFalse(needsDarkLogoLift(intArrayOf(white, gold, transparent)))
