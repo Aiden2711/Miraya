@@ -1,6 +1,8 @@
 package dev.alder
 
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -132,7 +134,15 @@ class ProfilesActivity : Screen() {
         // Left a sign-in: stop its polling, or approving the abandoned code would still change the profile.
         signingIn = false
         waitingCode = null
-        val art = onboardingBackdrop(false).apply { alpha = 0.55f }
+        val art = ImageView(this).apply {
+            sceneView = this
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setBackgroundColor(BASE)
+            bakePickerBackdrop()?.let(::setImageBitmap) ?: run {
+                setImageResource(sceneRes)
+                alpha = 0.55f
+            }
+        }
         val selected = profiles.firstOrNull { it.id == Profiles.active(this)?.id } ?: profiles.first()
         // Top-aligned, so Add (no "last watched" line) sits level with the portraits; padding above for the lift and ring.
         val tiles = LinearLayout(this).apply {
@@ -173,7 +183,11 @@ class ProfilesActivity : Screen() {
             addView(keyHint(getString(R.string.profiles_hold_ok), getString(R.string.profiles_hold_ok_does)),
                 FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(20) })
         }
-        setWindowed(content, art)
+        window.setBackgroundDrawable(null)
+        setContentView(FrameLayout(this).apply {
+            addView(art, FrameLayout.LayoutParams(-1, -1))
+            addView(content, FrameLayout.LayoutParams(-1, -1))
+        })
         tiles.getChildAt(profiles.indexOf(selected)).requestFocus()
     }
 
@@ -250,13 +264,13 @@ class ProfilesActivity : Screen() {
             setOnFocusChangeListener { _, has ->
                 val scale = if (has) 1.08f else 1f
                 circle.animate().cancel()
-                circle.animate().scaleX(scale).scaleY(scale).setDuration(FOCUS_MS).setInterpolator(EASE_OUT).start()
+                circle.animate().scaleX(scale).scaleY(scale).withLayer().setDuration(FOCUS_MS).setInterpolator(EASE_OUT).start()
                 face.animate().cancel()
-                face.animate().alpha(if (has) 1f else 0.68f).setDuration(FOCUS_MS).setInterpolator(EASE_OUT).start()
+                face.animate().alpha(if (has) 1f else 0.68f).withLayer().setDuration(FOCUS_MS).setInterpolator(EASE_OUT).start()
                 focusRing.animate().cancel()
-                focusRing.animate().alpha(if (has) 1f else 0f).setDuration(FOCUS_MS).setInterpolator(EASE_OUT).start()
+                focusRing.animate().alpha(if (has) 1f else 0f).withLayer().setDuration(FOCUS_MS).setInterpolator(EASE_OUT).start()
                 dot.animate().cancel()
-                dot.animate().alpha(if (has) 1f else 0f).setDuration(FOCUS_MS).setInterpolator(EASE_OUT).start()
+                dot.animate().alpha(if (has) 1f else 0f).withLayer().setDuration(FOCUS_MS).setInterpolator(EASE_OUT).start()
                 name.setTextColor(if (has) TEXT else TEXT_2)
             }
         }
@@ -689,9 +703,52 @@ class ProfilesActivity : Screen() {
         }
     }
 
+    private fun decodeSceneBitmap(maxWidth: Int = 1920): Bitmap? {
+        val targetWidth = maxWidth.coerceIn(1280, 1920)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeResource(resources, sceneRes, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= targetWidth) sample *= 2
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        return runCatching { BitmapFactory.decodeResource(resources, sceneRes, options) }.getOrNull()
+    }
+
+    /** Pre-composites the downsampled Almería scene and vignettes into one opaque bitmap to eliminate overdraw. */
+    private fun bakePickerBackdrop(): Bitmap? {
+        val src = decodeSceneBitmap(resources.displayMetrics.widthPixels) ?: return null
+        val w = src.width
+        val h = src.height
+        val out = runCatching { Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) }.getOrNull() ?: return src
+        val canvas = Canvas(out)
+        canvas.drawColor(BASE)
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = 140 }
+        canvas.drawBitmap(src, 0f, 0f, paint)
+        src.recycle()
+        val shades = listOf(
+            GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(0xF70E0C0A.toInt(), 0x000E0C0A, 0x000E0C0A)),
+            GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0x8C0E0C0A.toInt(), 0x000E0C0A, 0x000E0C0A, 0x000E0C0A, 0x000E0C0A, 0x000E0C0A, 0x000E0C0A),
+            ),
+            GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0x73000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000)),
+            GradientDrawable(GradientDrawable.Orientation.RIGHT_LEFT, intArrayOf(0x73000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000)),
+            GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x73000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000)),
+            GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(0x73000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000)),
+        )
+        shades.forEach { d ->
+            d.setBounds(0, 0, w, h)
+            d.draw(canvas)
+        }
+        return out
+    }
+
     private fun onboardingBackdrop(useLastFilm: Boolean = true) = ImageView(this).apply {
         sceneView = this
-        setImageResource(sceneRes)
+        decodeSceneBitmap(resources.displayMetrics.widthPixels)?.let(::setImageBitmap) ?: setImageResource(sceneRes)
         scaleType = ImageView.ScaleType.CENTER_CROP
         // Subtle House Lights darkening scrim: keeps white text razor-sharp while letting Almería's night/dusk tones breathe.
         if (useLastFilm) setColorFilter(android.graphics.Color.argb(122, 14, 12, 10), android.graphics.PorterDuff.Mode.SRC_ATOP)
