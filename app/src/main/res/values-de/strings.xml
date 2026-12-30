@@ -416,6 +416,8 @@
     </plurals>
     <string name="streams_none_playable">Keine abspielbaren Quellen gefunden.</string>
     <string name="streams_all_languages">Alle Sprachen</string>
+    <string name="streams_lang_castilian">Kastilisch</string>
+    <string name="streams_lang_latino">Latino</string>
     <string name="streams_scan">Mit dem Handy scannen, um %1$s einzurichten</string>
     <string name="streams_scan_debrid">Füge dort ein Debrid-Konto hinzu, etwa Real-Debrid, und installiere es erneut. Wähle dann Erneut versuchen.</string>
     <string name="streams_scan_key">Gib dort einen neuen Schlüssel ein oder melde dich neu an, und installiere es erneut. Wähle dann Erneut versuchen.</string>

@@ -422,6 +422,8 @@
     <string name="streams_none_playable">No playable sources found.</string>
     <string name="streams_no_preferred_audio">No sources match your automatic audio languages. Choose a source to continue.</string>
     <string name="streams_all_languages">All languages</string>
+    <string name="streams_lang_castilian">Castilian</string>
+    <string name="streams_lang_latino">Latino</string>
     <string name="streams_scan">Scan with your phone to set up %1$s</string>
     <string name="streams_scan_debrid">Add a debrid account there, such as Real-Debrid, and install it again. Then select Try again.</string>
     <string name="streams_scan_key">Enter a new key or sign in again there, and install it again. Then select Try again.</string>

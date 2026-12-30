@@ -87,7 +87,7 @@ class StreamsActivity : Screen() {
             setPadding(dp(12), dp(8), dp(12), dp(4))
             addView(caps(R.string.streams_quality, TEXT_3).apply { maxLines = 1 }, LinearLayout.LayoutParams(dp(QUALITY_W), -2))
             addView(caps(R.string.streams_release, TEXT_3), LinearLayout.LayoutParams(0, -2, 1f))
-            addView(caps(R.string.streams_size, TEXT_3).apply { gravity = Gravity.END }, LinearLayout.LayoutParams(dp(72), -2))
+            addView(caps(R.string.streams_size, TEXT_3).apply { gravity = Gravity.END; maxLines = 1 }, LinearLayout.LayoutParams(dp(SIZE_W), -2))
         }
         languageStrip = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false; clipChildren = false; clipToPadding = false; visibility = View.GONE
@@ -145,8 +145,8 @@ class StreamsActivity : Screen() {
             }, FrameLayout.LayoutParams(-1, -1))
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(16), dp(14), dp(16), dp(14))
-                background = glassOver(this, 14, 0.18f)
+                setPadding(dp(20), dp(16), dp(20), dp(14))
+                background = glassOver(this, 16, 0.45f)
                 addView(header, LinearLayout.LayoutParams(-1, dp(58)))
                 addView(View(context).apply { setBackgroundColor(GLASS_EDGE) }, LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(6) })
                 addView(languageStrip, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
@@ -154,7 +154,7 @@ class StreamsActivity : Screen() {
                 addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
                 addView(addonText, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6); marginStart = dp(12); marginEnd = dp(12) })
                 addView(help, LinearLayout.LayoutParams(-1, dp(34)))
-            }, FrameLayout.LayoutParams(resources.displayMetrics.widthPixels * (if (asAddonWrites) 80 else 62) / 100, -1).apply {
+            }, FrameLayout.LayoutParams(resources.displayMetrics.widthPixels * (if (asAddonWrites) 84 else 76) / 100, -1).apply {
                 setMargins(dp(PAD), dp(27), 0, dp(27))
             })
             addView(TextClock(this@StreamsActivity).apply {
@@ -209,7 +209,10 @@ class StreamsActivity : Screen() {
             var ordered = emptyList<Stream>()
             /** The list in the chosen audio language; Best match is the first within Settings' limits that's in it. */
             fun drawRows(focusList: Boolean) {
-                val shown = audio?.let { lang -> ordered.filter { speaks(it, lang) } } ?: ordered
+                val filtered = audio?.let { lang -> ordered.filter { speaks(it, lang) } } ?: ordered
+                val shown = if (audio == "es") {
+                    filtered.sortedByDescending { if (it.hasCastilianSpanish) 2 else if (!it.hasLatinoSpanish) 1 else 0 }
+                } else filtered
                 count.text = plural(R.plurals.streams_count, shown.size)
                 rows.removeAllViews()
                 val message = playbackMessage ?: getString(R.string.streams_no_preferred_audio).takeIf {
@@ -304,18 +307,42 @@ class StreamsActivity : Screen() {
     private fun showLanguages(streams: List<Stream>, redraw: () -> Unit) {
         val hasEnglish = streams.any { it.audioLanguages.isEmpty() || it.multiAudio }
         val mine = Languages.base(Settings.preferredAudio(this, metaId))
-        val codes = (streams.flatMap { it.audioLanguages } + listOfNotNull("en".takeIf { hasEnglish })).distinct()
-            .sortedWith(compareBy({ it != mine }, { it != "en" }, ::languageName))
+        val baseCodes = (streams.flatMap { it.audioLanguages } + listOfNotNull("en".takeIf { hasEnglish })).distinct()
+        val hasCastilian = streams.any { it.hasCastilianSpanish }
+        val hasLatino = streams.any { it.hasLatinoSpanish }
+        fun label(code: String?) = when (code) {
+            null -> getString(R.string.streams_all_languages)
+            LANG_CASTILIAN -> getString(R.string.streams_lang_castilian)
+            LANG_LATINO -> getString(R.string.streams_lang_latino)
+            else -> languageName(code)
+        }
+        val rawCodes = (baseCodes + listOfNotNull(
+            LANG_CASTILIAN.takeIf { hasCastilian },
+            LANG_LATINO.takeIf { hasLatino },
+        )).distinct()
+        val codes = if (mine == "es") {
+            rawCodes.sortedWith(compareBy(
+                { when (it) { LANG_CASTILIAN -> 0; "es" -> 1; "en" -> 2; LANG_LATINO -> 3; else -> 4 } },
+                { label(it) },
+            ))
+        } else {
+            rawCodes.sortedWith(compareBy({ it != mine }, { it != "en" }, { label(it) }))
+        }
         if (!audioOpened) {
             audioOpened = true
-            if (Settings.dub(this) == "mine" && mine in codes) audio = mine
+            if (Settings.dub(this) == "mine") {
+                audio = when {
+                    mine == "es" && LANG_CASTILIAN in codes -> LANG_CASTILIAN
+                    mine in codes -> mine
+                    else -> null
+                }
+            }
         }
         if (audio !in codes) audio = null
         languageStrip.removeAllViews()
         if (codes.size < 2) { languageStrip.visibility = View.GONE; audio = null; return }
         val line = LinearLayout(this).apply { clipChildren = false; setPadding(dp(2), dp(2), dp(2), dp(2)) }
         val chips = mutableMapOf<String?, android.widget.TextView>()
-        fun label(code: String?) = code?.let(::languageName) ?: getString(R.string.streams_all_languages)
         (listOf<String?>(null) + codes).forEach { code ->
             val control = chip(label(code), code == audio).apply {
                 setOnClickListener {
@@ -335,10 +362,15 @@ class StreamsActivity : Screen() {
     private fun speaks(s: Stream, language: String) = streamSpeaks(s, language)
 
     /**
-     * The audio a source names, the profile's language first: "Dutch", "Dutch + English", "Dutch +3". None for a source
+     * The audio a source names, the profile's language first: "Castellano", "Castellano + Inglés", "Dutch +3". None for a source
      * that names only English or nothing, as most English releases do.
      */
-    private fun spokenTag(s: Stream): String? = streamSpokenTag(s, Settings.audioLanguage(this))
+    private fun spokenTag(s: Stream): String? = streamSpokenTag(
+        s,
+        Settings.audioLanguage(this),
+        getString(R.string.streams_lang_castilian),
+        getString(R.string.streams_lang_latino),
+    )
 
     /**
      * A QR code for [addon]'s settings page, to set it up on a phone: a debrid service when it found [torrentsOnly], a new
@@ -396,8 +428,8 @@ class StreamsActivity : Screen() {
             if (asAddonWrites) minimumHeight = dp(ROW_H)
             addView(quality, LinearLayout.LayoutParams(dp(QUALITY_W), -2))
             addView(detail, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(text(sourceSize(s.size), BODY, bold = true).onArt().apply { gravity = Gravity.END },
-                LinearLayout.LayoutParams(dp(72), -2))
+            addView(text(sourceSize(s.size), BODY, bold = true).onArt().apply { gravity = Gravity.END; maxLines = 1 },
+                LinearLayout.LayoutParams(dp(SIZE_W), -2))
             rowFocus(8) { focused ->
                 if (focused) addonText.text = addonWords(s)
                 alpha = if (!focused && s.height in 1..719) 0.48f else 1f
@@ -429,16 +461,18 @@ class StreamsActivity : Screen() {
     }
 
     private fun bestTag() = text(getString(R.string.streams_best_match).uppercase(), 9f, bold = true, color = BASE).apply {
+        isSingleLine = true
+        maxLines = 1
         letterSpacing = 0.04f
         background = rounded(TUNGSTEN, 3)
         setPadding(dp(5), dp(2), dp(5), dp(2))
     }
 
-    /** Settings › Source list › Clean: Alder's columns, read from the add-on's names (see Stream). */
+    /** Settings › Source list › Clean: Miraya's columns, read from the add-on's names (see Stream). */
     private fun sourceFacts(detail: LinearLayout, s: Stream, addon: String, best: Boolean) {
         if (best) detail.addView(bestTag(), wrap().apply { marginEnd = dp(7) })
         detail.addView(text(sourceSummary(s), BODY, bold = true, color = TEXT_2).onArt().apply {
-            maxLines = 1; ellipsize = TextUtils.TruncateAt.END; maxWidth = dp(if (best) 190 else 215)
+            maxLines = 1; ellipsize = TextUtils.TruncateAt.END; maxWidth = dp(if (best) 245 else 285)
         }, wrap().apply { marginEnd = dp(6) })
         // The debrid service first ("RD ⚡": cached on Real-Debrid, starts at once), then the release's own tags.
         val sourceTag = if (s.torrent != null) getString(R.string.streams_tag_p2p) else s.debrid?.tag
@@ -453,6 +487,8 @@ class StreamsActivity : Screen() {
                 else -> tag
             }
             detail.addView(text(words.uppercase(), 9f, bold = true, color = TUNGSTEN).apply {
+                isSingleLine = true
+                maxLines = 1
                 letterSpacing = 0.03f
                 background = GradientDrawable().apply {
                     setColor(Color.TRANSPARENT); cornerRadius = dp(3).toFloat(); setStroke(dp(1), 0x80F3D9B1.toInt())
@@ -509,25 +545,45 @@ class StreamsActivity : Screen() {
         const val TRY = 3
         const val NAME_SIZE = 23f // sp, the title or episode name in the header
         const val QUALITY_W = 76 // dp, wide enough for "QUALITY" in spaced capitals
+        const val SIZE_W = 78 // dp, wide enough for "100.0 GB" and "TAMAÑO"
         const val ROW_H = 38 // dp a source row: eight fit above the help line, as on the mock
     }
 }
 
+internal const val LANG_CASTILIAN = "es-ES"
+internal const val LANG_LATINO = "es-419"
+
 /** In [language] by its names: it names that language, or it's multi/dual audio without naming a different one, or (English) it names none. */
 internal fun streamSpeaks(s: Stream, language: String): Boolean {
+    if (language == LANG_CASTILIAN) return s.hasCastilianSpanish
+    if (language == LANG_LATINO) return s.hasLatinoSpanish
     val base = Languages.base(language)
     return base in s.audioLanguages || (base == "en" && s.audioLanguages.isEmpty()) ||
         (s.multiAudio && (s.audioLanguages.isEmpty() || base == "en"))
 }
 
-/** The audio a source names, [audioLanguage] first: "Dutch", "Dutch + English", "Dutch +3". */
-internal fun streamSpokenTag(s: Stream, audioLanguage: String): String? {
+/** The audio a source names, [audioLanguage] first: "Castellano", "Castellano + Inglés", "Dutch +3". */
+internal fun streamSpokenTag(
+    s: Stream,
+    audioLanguage: String,
+    castilianLabel: String = "Castilian",
+    latinoLabel: String = "Latino",
+): String? {
     val mine = Languages.base(audioLanguage)
     val codes = s.audioLanguages.sortedWith(compareBy({ it != mine }, { it != "en" }, ::languageName))
     if (codes.isEmpty() || codes == listOf("en")) return null
-    return languageName(codes[0]) + when (codes.size) {
+    fun display(code: String): String = if (code == "es") when {
+        s.hasCastilianSpanish && s.hasLatinoSpanish -> "$castilianLabel + $latinoLabel"
+        s.hasCastilianSpanish -> castilianLabel
+        s.hasLatinoSpanish -> latinoLabel
+        else -> languageName("es")
+    } else languageName(code)
+    val first = if (codes[0] == "es" && codes.size > 2 && s.hasCastilianSpanish) castilianLabel
+        else if (codes[0] == "es" && codes.size > 2 && s.hasLatinoSpanish) latinoLabel
+        else display(codes[0])
+    return first + when (codes.size) {
         1 -> ""
-        2 -> " + " + languageName(codes[1])
+        2 -> " + " + display(codes[1])
         else -> " +${codes.size - 1}"
     }
 }

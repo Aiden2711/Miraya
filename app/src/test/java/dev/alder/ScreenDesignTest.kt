@@ -72,6 +72,37 @@ class ScreenDesignTest {
         assertTrue(brazilianFlag.mentions("pt-BR"))
         assertTrue(streamSpeaks(brazilianFlag, "pt-BR"))
         assertEquals("Portuguese + English", streamSpokenTag(brazilianFlag, "pt-BR"))
+
+        // Castilian vs Latino Spanish detection, filtering, and badges.
+        val castilianFlag = Stream("Torrentio 4K", "Tenet.2020.2160p.BluRay.mkv\n🇪🇸 / 🇬🇧", "https://example.invalid/es.mkv", emptyMap(), 0L, "Tenet.2020.mkv", null)
+        assertTrue(castilianFlag.hasCastilianSpanish)
+        assertEquals(false, castilianFlag.hasLatinoSpanish)
+        assertTrue(streamSpeaks(castilianFlag, LANG_CASTILIAN))
+        assertTrue(streamSpeaks(castilianFlag, "es"))
+        assertEquals(false, streamSpeaks(castilianFlag, LANG_LATINO))
+        assertEquals("Castellano + English", streamSpokenTag(castilianFlag, "es", "Castellano", "Latino"))
+
+        val castilianWord = Stream("Comet 4K", "Tenet.2020.2160p.Castellano.DTS.mkv", "https://example.invalid/c.mkv", emptyMap(), 0L, "Tenet.Castellano.mkv", null)
+        assertTrue(castilianWord.hasCastilianSpanish)
+        assertEquals(false, castilianWord.hasLatinoSpanish)
+        assertEquals("Castilian", streamSpokenTag(castilianWord, "es"))
+
+        val latinoStream = Stream("Torrentio 4K", "Tenet.2020.2160p.Latino.mkv\n🇲🇽", "https://example.invalid/lat.mkv", emptyMap(), 0L, "Tenet.ES-MX.mkv", null)
+        assertEquals(false, latinoStream.hasCastilianSpanish)
+        assertTrue(latinoStream.hasLatinoSpanish)
+        assertTrue(streamSpeaks(latinoStream, LANG_LATINO))
+        assertTrue(streamSpeaks(latinoStream, "es"))
+        assertEquals(false, streamSpeaks(latinoStream, LANG_CASTILIAN))
+        assertEquals("Latino", streamSpokenTag(latinoStream, "es", "Castellano", "Latino"))
+
+        val subOnlyEs = Stream("StremThru", "🎙️ 🇬🇧 💬 🇪🇸", "https://example.invalid/sub.mkv", emptyMap(), 0L, "Tenet.2020.mkv", null)
+        assertEquals(false, subOnlyEs.hasCastilianSpanish)
+        assertEquals(false, subOnlyEs.hasLatinoSpanish)
+
+        val dualSpanish = Stream("Torrentio", "🇪🇸 🇲🇽 Tenet.2020.2160p.mkv", "https://example.invalid/dual.mkv", emptyMap(), 0L, "Tenet.mkv", null)
+        assertTrue(dualSpanish.hasCastilianSpanish)
+        assertTrue(dualSpanish.hasLatinoSpanish)
+        assertEquals("Castellano + Latino", streamSpokenTag(dualSpanish, "es", "Castellano", "Latino"))
     }
 
     @Test fun subtitleUsesValueEqualityForSelectionLookup() {

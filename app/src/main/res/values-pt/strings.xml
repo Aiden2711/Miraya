@@ -419,6 +419,8 @@
     </plurals>
     <string name="streams_none_playable">Nenhuma fonte reproduzível encontrada.</string>
     <string name="streams_all_languages">Todos os idiomas</string>
+    <string name="streams_lang_castilian">Castelhano</string>
+    <string name="streams_lang_latino">Latino</string>
     <string name="streams_scan">Escaneie com o celular para configurar %1$s</string>
     <string name="streams_scan_debrid">Adicione lá uma conta debrid, como Real-Debrid, e instale de novo. Depois selecione Tentar de novo.</string>
     <string name="streams_scan_key">Insira uma nova chave ou entre de novo lá, e instale de novo. Depois selecione Tentar de novo.</string>

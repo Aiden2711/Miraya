@@ -429,6 +429,8 @@
     </plurals>
     <string name="streams_none_playable">لم يُعثر على مصادر قابلة للتشغيل.</string>
     <string name="streams_all_languages">كل اللغات</string>
+    <string name="streams_lang_castilian">إسبانية إسبانيا</string>
+    <string name="streams_lang_latino">إسبانية لاتينية</string>
     <string name="streams_scan">امسح الرمز بهاتفك لإعداد %1$s</string>
     <string name="streams_scan_debrid">أضف هناك حساب debrid مثل Real-Debrid، ثم ثبّت الإضافة مجددًا. بعد ذلك، اختر حاول مرة أخرى.</string>
     <string name="streams_scan_key">أدخل مفتاحًا جديدًا أو سجّل الدخول مجددًا هناك، ثم ثبّت الإضافة مجددًا. بعد ذلك، اختر حاول مرة أخرى.</string>

@@ -497,6 +497,11 @@ class Stream(
     private val spoken = withoutSubtitleLanguages(words)
     /** The audio languages the names give, as two-letter codes; empty when they give none (see [audioLanguagesIn]). */
     val audioLanguages = audioLanguagesIn(spoken)
+    private val spanishVariants = spanishVariantsIn(spoken)
+    /** True when the release names Castilian/European Spanish audio (🇪🇸, Castellano, ES-ES, ESP). */
+    val hasCastilianSpanish: Boolean get() = spanishVariants.castilian
+    /** True when the release names Latin American Spanish audio (🇲🇽/🇦🇷/🇨🇴/🇨🇱/🇵🇪/🇻🇪, Latino, ES-MX/LA/419, LAT). */
+    val hasLatinoSpanish: Boolean get() = spanishVariants.latino
     /** Whether the names mention this language for the audio ("hindi" for "hi"). */
     fun mentions(language: String): Boolean {
         val base = Languages.base(language)
@@ -572,6 +577,40 @@ fun JSONArray?.strings(): List<String> = items().filterIsInstance<String>()
  * and file-name tags (ITA, HINDI, TRUEFRENCH). ponytail: names only, not the file's real tracks; most English releases
  * name no language at all, so an empty set usually means English.
  */
+internal data class SpanishVariants(val castilian: Boolean, val latino: Boolean)
+
+private val castilianWord = Regex("""\b(?:castellano|castilian|es[-_.]es|españa|espana|spain)\b""")
+private val espWord = Regex("""\besp\b""")
+private val latinoWord = Regex("""\b(?:latino|latinoamericano|lat|es[-_.]mx|es[-_.]la|es[-_.]419|latin)\b""")
+private val latinoFlags = setOf("mx", "ar", "co", "cl", "pe", "ve")
+
+/** Distinguishes Castilian (Spain) from Latin American Spanish tags and flags on already subtitle-stripped text. */
+internal fun spanishVariantsIn(text: String): SpanishVariants {
+    var castilian = false
+    var latino = false
+    val letters = buildList {
+        var at = 0
+        while (at < text.length) text.codePointAt(at).let { add(it - 0x1F1E6); at += Character.charCount(it) }
+    }
+    var i = 0
+    while (i < letters.size - 1) {
+        if (letters[i] in 0..25 && letters[i + 1] in 0..25) {
+            val flag = "${'a' + letters[i]}${'a' + letters[i + 1]}"
+            if (flag == "es") castilian = true
+            else if (flag in latinoFlags) latino = true
+            i += 2
+        } else i++
+    }
+    val lower = text.lowercase()
+    if (castilianWord.containsMatchIn(lower)) castilian = true
+    val hasLatinoTag = latinoWord.containsMatchIn(lower)
+    if (hasLatinoTag) latino = true
+    if (espWord.containsMatchIn(lower) && (!hasLatinoTag || Regex("""\b(multi|dual)\b""").containsMatchIn(lower))) {
+        castilian = true
+    }
+    return SpanishVariants(castilian, latino)
+}
+
 internal fun audioLanguagesIn(text: String): Set<String> {
     val found = mutableSetOf<String>()
     // Regional indicators: two in a row make a country's flag, read in pairs so 🇺🇸🇪🇸 isn't also "SE".
@@ -616,7 +655,8 @@ private val subtitlePrefixTags = Regex("(?i)\\b(?:subs?|subtitles?)[ ._:-]+\\p{L
 private val subtitleSuffixTags = Regex("(?i)\\b(\\p{L}+?)[ ._-]?(?:subs?|subtitles?|subbed)\\b")
 
 private val flagLanguages = mapOf("gb" to "en", "us" to "en", "au" to "en", "it" to "it", "in" to "hi", "es" to "es",
-    "mx" to "es", "fr" to "fr", "de" to "de", "pt" to "pt", "br" to "pt", "ru" to "ru", "jp" to "ja", "kr" to "ko",
+    "mx" to "es", "ar" to "es", "co" to "es", "cl" to "es", "pe" to "es", "ve" to "es",
+    "fr" to "fr", "de" to "de", "pt" to "pt", "br" to "pt", "ru" to "ru", "jp" to "ja", "kr" to "ko",
     "cn" to "zh", "tw" to "zh", "hk" to "zh", "nl" to "nl", "pl" to "pl", "tr" to "tr", "se" to "sv", "dk" to "da",
     "no" to "no", "fi" to "fi", "gr" to "el", "il" to "he", "sa" to "ar", "ae" to "ar", "eg" to "ar", "th" to "th",
     "vn" to "vi", "id" to "id", "ua" to "uk", "cz" to "cs", "hu" to "hu", "ro" to "ro", "ir" to "fa", "pk" to "ur", "bd" to "bn")
@@ -624,7 +664,8 @@ private val flagLanguages = mapOf("gb" to "en", "us" to "en", "au" to "en", "it"
 // English names and the release tags that stand for a language. Short tags that are also common words ("por", "mal")
 // are left out.
 private val languageWords = mapOf("english" to "en", "eng" to "en", "hindi" to "hi", "hin" to "hi", "italian" to "it",
-    "ita" to "it", "spanish" to "es", "spa" to "es", "esp" to "es", "latino" to "es", "castellano" to "es",
+    "ita" to "it", "spanish" to "es", "spa" to "es", "esp" to "es", "latino" to "es", "lat" to "es",
+    "castellano" to "es", "castilian" to "es", "espanol" to "es",
     "french" to "fr", "fre" to "fr", "fra" to "fr", "vff" to "fr", "truefrench" to "fr", "german" to "de", "ger" to "de",
     "deu" to "de", "portuguese" to "pt", "russian" to "ru", "rus" to "ru", "japanese" to "ja", "jpn" to "ja",
     "korean" to "ko", "kor" to "ko", "chinese" to "zh", "mandarin" to "zh", "cantonese" to "zh", "dutch" to "nl",

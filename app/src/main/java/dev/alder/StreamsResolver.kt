@@ -80,7 +80,10 @@ object StreamsResolver {
                 else -> 0
             } + (if (surround == "prefer" && s.surroundAudio) 1 else 0) + when (dub) {
                 "original" -> if (s.dubbed) -2 else 0
-                "mine" -> if (s.mentions(language)) 2 else if (s.multiAudio && s.audioLanguages.isEmpty()) 1 else 0
+                "mine" -> if (Languages.base(language) == "es" && s.hasCastilianSpanish) 3
+                    else if (s.mentions(language)) 2
+                    else if (s.multiAudio && s.audioLanguages.isEmpty()) 1
+                    else 0
                 else -> 0
             } + if ((trueHd && s.trueHdAudio) || (dtsHd && s.dtsHdAudio)) 1 else 0
         }

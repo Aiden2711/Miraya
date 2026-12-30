@@ -416,6 +416,8 @@
     </plurals>
     <string name="streams_none_playable">चलाने लायक कोई स्रोत नहीं मिला।</string>
     <string name="streams_all_languages">सभी भाषाएँ</string>
+    <string name="streams_lang_castilian">कैस्टिलियन</string>
+    <string name="streams_lang_latino">लैटिनो</string>
     <string name="streams_scan">%1$s सेट करने के लिए फ़ोन से स्कैन करें</string>
     <string name="streams_scan_debrid">वहाँ Real-Debrid जैसा debrid खाता जोड़ें और इसे फिर से इंस्टॉल करें। फिर फिर से कोशिश करें चुनें।</string>
     <string name="streams_scan_key">वहाँ नई की डालें या फिर से साइन इन करें, और इसे फिर से इंस्टॉल करें। फिर फिर से कोशिश करें चुनें।</string>
