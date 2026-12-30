@@ -39,7 +39,8 @@ class ProfilesActivity : Screen() {
     private var originProfileId: String? = null
     // Where Back goes from the profile menu's screens (PIN, rename); null elsewhere.
     private var backTo: (() -> Unit)? = null
-    private val sceneRes by lazy { ONBOARDING_SCENES.random() }
+    private val scene by lazy { ONBOARDING_SCENES.random() }
+    private val sceneRes get() = scene.drawableRes
     private var sceneView: ImageView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -164,14 +165,23 @@ class ProfilesActivity : Screen() {
         val content = FrameLayout(this).apply {
             clipChildren = false
             clipToPadding = false
-            addView(brand(), FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
-                leftMargin = dp(PAD); topMargin = dp(31)
-            })
-            addView(TextClock(this@ProfilesActivity).apply {
-                format12Hour = "h:mm a"; format24Hour = "HH:mm"; textSize = SMALL; setTextColor(TEXT_2)
-            }, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
-                rightMargin = dp(PAD); topMargin = dp(39)
-            })
+            val header = LinearLayout(this@ProfilesActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(PAD), dp(31), dp(PAD), 0)
+                addView(brand(), LinearLayout.LayoutParams(0, -2, 1f))
+                addView(TextClock(this@ProfilesActivity).apply {
+                    format12Hour = "h:mm a"
+                    format24Hour = "HH:mm"
+                    textSize = BODY
+                    setTextColor(TEXT_2)
+                    typeface = text("", BODY).typeface
+                    fontFeatureSettings = "tnum"
+                    includeFontPadding = false
+                    onArt()
+                }, wrap())
+            }
+            addView(header, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
             addView(text(R.string.profiles_whos_here, 38f, serif = true).onArt().apply { gravity = Gravity.CENTER },
                 FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { topMargin = dp(116) })
             addView(tiles, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { topMargin = dp(192 - LIFT_ROOM) })
@@ -182,6 +192,21 @@ class ProfilesActivity : Screen() {
             }, FrameLayout.LayoutParams(-2, dp(30), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(50) })
             addView(keyHint(getString(R.string.profiles_hold_ok), getString(R.string.profiles_hold_ok_does)),
                 FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(20) })
+            val photoCredit = column(
+                Gravity.END,
+                text(scene.location, 10.5f, color = TEXT_2).onArt().apply {
+                    gravity = Gravity.END
+                    includeFontPadding = false
+                },
+                text(scene.credit, 9f, color = 0x8AF3EEE6.toInt()).onArt().apply {
+                    gravity = Gravity.END
+                    includeFontPadding = false
+                }.marginTop(2),
+            )
+            addView(photoCredit, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply {
+                rightMargin = dp(PAD)
+                bottomMargin = dp(20)
+            })
         }
         window.setBackgroundDrawable(null)
         setContentView(FrameLayout(this).apply {
@@ -912,15 +937,17 @@ class ProfilesActivity : Screen() {
             "uvwxyzü",
             "áéíóú-'",
         )
-        internal val ONBOARDING_SCENES = intArrayOf(
-            R.drawable.onboarding_scene,
-            R.drawable.onboarding_scene_2,
-            R.drawable.onboarding_scene_3,
-            R.drawable.onboarding_scene_4,
+        internal val ONBOARDING_SCENES = arrayOf(
+            OnboardingScene(R.drawable.onboarding_scene, "Cabo de Gata-Níjar, Almería", "© Fernando Mejido · CC BY-SA 3.0"),
+            OnboardingScene(R.drawable.onboarding_scene_2, "Huércal-Overa, Almería", "© Phillip Mitchell · CC BY 2.0"),
+            OnboardingScene(R.drawable.onboarding_scene_3, "Desierto de Tabernas, Almería", "© Colin C Wheeler · CC BY-SA 3.0"),
+            OnboardingScene(R.drawable.onboarding_scene_4, "Ensenada de los Genoveses, Níjar", "© Dgalan · CC BY-SA 4.0"),
         )
     }
 
 }
+
+internal data class OnboardingScene(val drawableRes: Int, val location: String, val credit: String)
 
 /** Accepts any printable non-control Unicode character (including á, é, í, ó, ú, ñ, ü) while ignoring dead keys. */
 internal fun profileTypedChar(unicodeChar: Int): Char? {
